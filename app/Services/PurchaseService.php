@@ -159,7 +159,13 @@ class PurchaseService
             }
 
             $unitPrice = round((float) $item['unit_price'], 2);
-            $key = $product->id;
+            /*
+             * التجميع بالصنف **والسعر** — زي فاتورة البيع بالظبط.
+             *
+             * التجميع بالصنف لوحده كان بيسيب سعر أول سطر مع إجمالي
+             * السطرين، فالبند كان بيقول «٣ × ٣٣ = ٥٣٦».
+             */
+            $key = $product->id.'@'.number_format($unitPrice, 2, '.', '');
 
             // تجميع المكرر عشان التكلفة الواصلة تتحسب على الكمية الكلية
             if (isset($lines[$key])) {

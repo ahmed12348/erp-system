@@ -2,6 +2,8 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { Undo2 } from '@lucide/vue';
 import { computed } from 'vue';
+import AccountSummary from '@/components/AccountSummary.vue';
+import type { Summary } from '@/components/AccountSummary.vue';
 import type { AttachmentItem } from '@/components/AttachmentPanel.vue';
 import AttachmentPanel from '@/components/AttachmentPanel.vue';
 import DownloadMenu from '@/components/DownloadMenu.vue';
@@ -76,6 +78,9 @@ const props = defineProps<{
     };
     /** رابط موقّع للـ PDF — بيتبعت للمورد على الواتساب */
     pdfUrl: string;
+    /** ملخّص حساب المورد وقت الفاتورة دي — null لو الإعداد مقفول */
+    summary: Summary | null;
+    whatsappText: string;
     breadcrumbs: BreadcrumbItem[];
 }>();
 
@@ -84,17 +89,6 @@ defineOptions({
         breadcrumbs: page.breadcrumbs,
     }),
 });
-
-/** ملخّص عربي قصير للواتساب — الرقم والمورد والإجمالي والمتبقي */
-const whatsappText = computed(() =>
-    [
-        `فاتورة شراء ${props.invoice.number}`,
-        `المورد: ${props.invoice.supplier?.name ?? '—'}`,
-        `التاريخ: ${props.invoice.date}`,
-        `الإجمالي: ${formatMoney(props.invoice.total, props.invoice.currency)}`,
-        `المتبقي: ${formatMoney(props.invoice.remaining, props.invoice.currency)}`,
-    ].join('\n'),
-);
 
 const METHOD_LABELS: Record<string, string> = {
     cash: 'نقدي',
@@ -220,6 +214,10 @@ const METHOD_LABELS: Record<string, string> = {
                 </dl>
             </SectionCard>
 
+            <!-- رصيد المورد وقت الفاتورة دي، بعملة الفاتورة -->
+            <SectionCard v-if="summary" title="حساب المورد">
+                <AccountSummary :summary="summary" party-label="المورد" />
+            </SectionCard>
             <SectionCard title="مصاريف الاستيراد">
                 <dl class="space-y-2.5 text-sm">
                     <div class="flex justify-between">

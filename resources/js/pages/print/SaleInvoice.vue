@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import AccountSummary from '@/components/AccountSummary.vue';
+import type { Summary } from '@/components/AccountSummary.vue';
 import PrintSheet from '@/components/print/PrintSheet.vue';
+import type { CompanyHeader } from '@/components/print/PrintSheet.vue';
 import { formatDate, formatMoney, formatQuantity } from '@/lib/format';
 
 defineProps<{
-    company: string;
+    company: CompanyHeader | string;
     invoice: {
         number: string;
         type: string;
@@ -35,6 +38,8 @@ defineProps<{
             total: number;
         }[];
     };
+    /** ملخّص حساب التاجر وقت الفاتورة — null لو الإعداد مقفول */
+    summary: Summary | null;
     printedAt: string;
 }>();
 </script>
@@ -179,7 +184,7 @@ defineProps<{
             </tbody>
         </table>
 
-        <section class="mt-5 flex justify-start">
+        <section class="mt-5 flex flex-wrap items-start justify-start gap-6">
             <dl class="w-72 space-y-1 text-sm">
                 <div class="flex justify-between">
                     <dt class="text-neutral-500">إجمالي البنود</dt>
@@ -218,6 +223,9 @@ defineProps<{
                     </dd>
                 </div>
             </dl>
+
+            <!-- رصيد التاجر وقت الفاتورة دي — نفس أرقام الشاشة بالظبط -->
+            <AccountSummary v-if="summary" :summary="summary" print />
         </section>
 
         <p v-if="invoice.notes" class="mt-5 text-xs text-neutral-600">

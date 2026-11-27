@@ -29,6 +29,8 @@ class StoreCustomerRequest extends FormRequest
             'city' => ['nullable', 'string', 'max:100'],
             'phone' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string', 'max:255'],
+            // بيتطبع على الفاتورة — التاجر المسجّل ضريبيًا بيطلبه عليها
+            'tax_number' => ['nullable', 'string', 'max:50'],
             'price_tier' => ['required', 'string', Rule::in(Customer::TIERS)],
             'sales_rep_id' => ['nullable', 'integer', Rule::exists('sales_reps', 'id')],
             'credit_limit' => ['nullable', 'numeric', 'min:0'],

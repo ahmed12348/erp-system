@@ -17,7 +17,10 @@ class Supplier extends Model
     /** الحقول اللي بيتسجّل تغيّرها — مش كل الأعمدة */
     protected $activityFields = ['name', 'phone', 'country', 'currency', 'opening_balance', 'is_active'];
 
-    protected $fillable = ['name', 'phone', 'country', 'currency', 'opening_balance', 'notes', 'is_active'];
+    protected $fillable = [
+        'name', 'phone', 'country', 'address', 'tax_number', 'currency',
+        'opening_balance', 'notes', 'is_active',
+    ];
 
     protected function casts(): array
     {

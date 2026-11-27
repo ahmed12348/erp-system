@@ -19,6 +19,32 @@ class InvoiceItem extends Model
         ];
     }
 
+    /**
+     * القيمة اللي **المفروض** تكون في `total`.
+     *
+     * كمية × سعر − خصم. البند اللي مابيحقّقش المعادلة دي بيكذب على
+     * اللي بيقرا الفاتورة: الأرقام الظاهرة مابتجمّعش للإجمالي الظاهر،
+     * والتاجر بيحسبها بإيده وبيلاقيها غلط.
+     */
+    public function expectedTotal(): float
+    {
+        return round(
+            ((float) $this->quantity * (float) $this->unit_price) - (float) $this->discount,
+            2,
+        );
+    }
+
+    /**
+     * البند متسق؟
+     *
+     * هامش قرش واحد عشان التقريب: الكمية بتتخزّن بتلات خانات عشرية،
+     * فـ 0.333 × 3 مابيديش 1 بالظبط.
+     */
+    public function isConsistent(): bool
+    {
+        return abs((float) $this->total - $this->expectedTotal()) <= 0.01;
+    }
+
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);

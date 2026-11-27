@@ -2,6 +2,8 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Printer, Send, Undo2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import AccountSummary from '@/components/AccountSummary.vue';
+import type { Summary } from '@/components/AccountSummary.vue';
 import type { AttachmentItem } from '@/components/AttachmentPanel.vue';
 import AttachmentPanel from '@/components/AttachmentPanel.vue';
 import EtaBadge from '@/components/EtaBadge.vue';
@@ -76,6 +78,10 @@ const props = defineProps<{
     invoice: Invoice;
     /** رابط موقّع للـ PDF — بيتبعت للتاجر على الواتساب */
     pdfUrl: string;
+    /** ملخّص حساب التاجر وقت الفاتورة دي — null لو الإعداد مقفول */
+    summary: Summary | null;
+    /** نص رسالة الواتساب — مبني على السيرفر عشان يبقى واحد في كل مكان */
+    whatsappText: string;
     breadcrumbs: BreadcrumbItem[];
 }>();
 
@@ -113,19 +119,6 @@ function sendToEta() {
         },
     );
 }
-
-const isReturn = computed(() => props.invoice.type !== 'sale');
-
-/** ملخّص عربي قصير للواتساب — الرقم والتاجر والإجمالي والمتبقي */
-const whatsappText = computed(() =>
-    [
-        `${isReturn.value ? 'مرتجع مبيعات' : 'فاتورة'} ${props.invoice.number}`,
-        `التاجر: ${props.invoice.customer?.name ?? '—'}`,
-        `التاريخ: ${props.invoice.date}`,
-        `الإجمالي: ${formatMoney(props.invoice.total, props.invoice.currency)}`,
-        `المتبقي: ${formatMoney(props.invoice.remaining, props.invoice.currency)}`,
-    ].join('\n'),
-);
 
 const METHOD_LABELS: Record<string, string> = {
     cash: 'نقدي',
@@ -289,6 +282,16 @@ const METHOD_LABELS: Record<string, string> = {
                         </dd>
                     </div>
                 </dl>
+
+                <!--
+                    رصيد التاجر وقت الفاتورة دي — بيتحسب من الدفتر،
+                    فالفاتورة القديمة بتفضل بأرقامها مهما دفع بعدها.
+                -->
+                <AccountSummary
+                    v-if="summary"
+                    :summary="summary"
+                    class="mt-4"
+                />
             </SectionCard>
         </div>
 

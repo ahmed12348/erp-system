@@ -11,8 +11,10 @@ use App\Models\InvoiceItem;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\Warehouse;
+use App\Services\AccountSummaryService;
 use App\Services\AttachmentService;
 use App\Services\CategoryService;
+use App\Services\DocumentShareService;
 use App\Services\ProductService;
 use App\Services\PurchaseQueryService;
 use App\Services\PurchaseService;
@@ -30,6 +32,8 @@ class PurchaseInvoiceController extends Controller
         private readonly PurchaseService $purchases,
         private readonly PurchaseQueryService $queries,
         private readonly AttachmentService $attachments,
+        private readonly AccountSummaryService $summaries,
+        private readonly DocumentShareService $share,
         private readonly ProductService $products,
         private readonly CategoryService $categories,
     ) {}
@@ -96,6 +100,8 @@ class PurchaseInvoiceController extends Controller
             'invoice' => $this->present($purchase),
             // رابط موقّع — بيتبعت للمورد على الواتساب وبيفتح من غير تسجيل دخول
             'pdfUrl' => $this->signedPdfUrl($purchase),
+            'summary' => $this->summaries->forInvoice($purchase),
+            'whatsappText' => $this->share->message($purchase),
             'breadcrumbs' => [
                 ['title' => 'لوحة التحكم', 'href' => route('erp.dashboard')],
                 ['title' => 'المشتريات', 'href' => route('purchases.index')],

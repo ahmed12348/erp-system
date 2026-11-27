@@ -11,8 +11,10 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Warehouse;
+use App\Services\AccountSummaryService;
 use App\Services\AttachmentService;
 use App\Services\CustomerService;
+use App\Services\DocumentShareService;
 use App\Services\InventoryService;
 use App\Services\InvoiceService;
 use App\Services\SalesQueryService;
@@ -32,6 +34,8 @@ class SaleInvoiceController extends Controller
         private readonly InventoryService $inventory,
         private readonly CustomerService $customers,
         private readonly AttachmentService $attachments,
+        private readonly AccountSummaryService $summaries,
+        private readonly DocumentShareService $share,
     ) {}
 
     public function index(Request $request): Response
@@ -105,6 +109,9 @@ class SaleInvoiceController extends Controller
             'invoice' => $this->present($sale),
             // رابط موقّع — بيتبعت للتاجر على الواتساب وبيفتح من غير تسجيل دخول
             'pdfUrl' => $this->signedPdfUrl($sale),
+            // ملخّص حساب التاجر وقت الفاتورة دي — بيتحسب من الدفتر
+            'summary' => $this->summaries->forInvoice($sale),
+            'whatsappText' => $this->share->message($sale),
             'breadcrumbs' => [
                 ['title' => 'لوحة التحكم', 'href' => route('erp.dashboard')],
                 ['title' => 'المبيعات', 'href' => route('sales.index')],
@@ -120,6 +127,7 @@ class SaleInvoiceController extends Controller
         return Inertia::render('print/SaleInvoice', [
             'company' => CompanyProfile::current()->present(),
             'invoice' => $this->present($sale),
+            'summary' => $this->summaries->forInvoice($sale),
             'printedAt' => now()->toDateString(),
         ]);
     }

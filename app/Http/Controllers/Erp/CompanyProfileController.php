@@ -50,6 +50,12 @@ class CompanyProfileController extends Controller
             'commercial_registry' => ['nullable', 'string', 'max:50'],
             'footer_note' => ['nullable', 'string', 'max:500'],
             /*
+             * `sometimes` مش `required`: الخانة دي جديدة، وأي نداء
+             * قديم (أو طلب بيعدّل اللوجو بس) مابيبعتهاش — والإعداد
+             * ساعتها بيفضل زي ما هو بدل ما الحفظ كله يترفض.
+             */
+            'show_balance_on_invoice' => ['sometimes', 'boolean'],
+            /*
              * اللوجو بيتحط على القرص العام مش الخاص: mPDF محتاج يقراه
              * من مسار محلي وقت الرسم، والمتصفح محتاج رابط — والقرص
              * الخاص ما بيدّيش رابط من غير مسار محمي.

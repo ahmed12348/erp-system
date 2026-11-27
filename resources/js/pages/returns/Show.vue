@@ -3,10 +3,13 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { Printer, Send } from '@lucide/vue';
 import { computed } from 'vue';
 import AttachmentPanel from '@/components/AttachmentPanel.vue';
+import AccountSummary from '@/components/AccountSummary.vue';
+import type { Summary } from '@/components/AccountSummary.vue';
 import DownloadMenu from '@/components/DownloadMenu.vue';
 import EtaBadge from '@/components/EtaBadge.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import SectionCard from '@/components/SectionCard.vue';
+import ShareOnWhatsApp from '@/components/ShareOnWhatsApp.vue';
 import { Button } from '@/components/ui/button';
 import { formatDate, formatMoney, formatQuantity } from '@/lib/format';
 import type { BreadcrumbItem } from '@/types';
@@ -29,6 +32,9 @@ type ReturnDoc = {
     warehouse: string | null;
     party: string | null;
     partyLink: string | null;
+    partyPhone: string | null;
+    partyType: 'customer' | 'supplier';
+    partyId: number | null;
     original: {
         id: number;
         number: string;
@@ -50,6 +56,10 @@ type ReturnDoc = {
 
 const props = defineProps<{
     doc: ReturnDoc;
+    /** رصيد الطرف وقت المرتجع ده */
+    summary: Summary | null;
+    pdfUrl: string;
+    whatsappText: string;
     breadcrumbs: BreadcrumbItem[];
 }>();
 
@@ -85,6 +95,19 @@ function sendToEta() {
                     طباعة
                 </Button>
                 <DownloadMenu :href="`/exports/invoices/${doc.id}`" />
+                <ShareOnWhatsApp
+                    :text="whatsappText"
+                    :file-url="pdfUrl"
+                    :file-name="`${doc.number}.pdf`"
+                    :phone="doc.partyPhone"
+                    :party-name="doc.party"
+                    :party="
+                        doc.partyId
+                            ? { type: doc.partyType, id: doc.partyId }
+                            : null
+                    "
+                    :document="{ type: 'invoice', id: doc.id }"
+                />
                 <Button
                     v-if="isSaleReturn && !doc.etaUuid"
                     variant="outline"
@@ -183,6 +206,14 @@ function sendToEta() {
                         </span>
                     </p>
                 </div>
+            </SectionCard>
+
+            <!-- رصيد الطرف بعد المرتجع — بيتحسب من الدفتر وقت المرتجع ده -->
+            <SectionCard v-if="summary" title="الحساب">
+                <AccountSummary
+                    :summary="summary"
+                    :party-label="isSaleReturn ? 'التاجر' : 'المورد'"
+                />
             </SectionCard>
         </div>
 

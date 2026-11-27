@@ -6,6 +6,7 @@ import InputError from '@/components/InputError.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import SectionCard from '@/components/SectionCard.vue';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
@@ -21,6 +22,7 @@ const props = defineProps<{
         taxNumber: string | null;
         commercialRegistry: string | null;
         footerNote: string | null;
+        showBalance: boolean;
     };
     breadcrumbs: BreadcrumbItem[];
 }>();
@@ -38,6 +40,7 @@ const form = useForm({
     tax_number: props.profile.taxNumber ?? '',
     commercial_registry: props.profile.commercialRegistry ?? '',
     footer_note: props.profile.footerNote ?? '',
+    show_balance_on_invoice: props.profile.showBalance,
     logo: null as File | null,
     remove_logo: false as boolean,
 });
@@ -160,6 +163,35 @@ function submit() {
                         <InputError :message="form.errors.footer_note" />
                     </div>
                 </div>
+            </SectionCard>
+
+            <SectionCard
+                title="الفاتورة"
+                description="اللي بيظهر على المستندات المطبوعة والـ PDF"
+            >
+                <label
+                    class="flex cursor-pointer items-start gap-3"
+                    data-test="show-balance-toggle"
+                >
+                    <Checkbox
+                        :model-value="form.show_balance_on_invoice"
+                        @update:model-value="
+                            form.show_balance_on_invoice = $event === true
+                        "
+                    />
+                    <span class="space-y-1">
+                        <span class="block text-sm font-medium">
+                            إظهار رصيد التاجر في الفاتورة
+                        </span>
+                        <span class="block text-xs text-muted-foreground">
+                            صندوق تحت الإجماليات فيه الرصيد السابق وقيمة
+                            الفاتورة والمدفوع وإجمالي المستحق — ده اللي التاجر
+                            بيسأل عنه وهو ماسك الورقة. اقفله لو بتبعت الفاتورة
+                            لجهات تانية (شحن أو جمارك) ومش عايز مديونيته تبان
+                            عليها.
+                        </span>
+                    </span>
+                </label>
             </SectionCard>
 
             <SectionCard title="اللوجو">

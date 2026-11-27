@@ -201,7 +201,20 @@ class InvoiceService
                 ]);
             }
 
-            $key = $product->id;
+            /*
+             * التجميع بالصنف **والسعر** مع بعض.
+             *
+             * التجميع بالصنف لوحده كان بيجمع الكمية والإجمالي وبيسيب
+             * `unit_price` بتاع أول سطر — فسطرين بسعرين مختلفين كانوا
+             * بيطلعوا سطر واحد بيقول «٣ × ٣٣ = ٥٣٦». الرقم الإجمالي
+             * كان صح، بس السطر نفسه كان بيكذب على اللي بيقراه.
+             *
+             * دلوقتي السطرين بيفضلوا سطرين، وكل سطر بيحقّق
+             * كمية × سعر − خصم = الإجمالي. وده مش بس أنضف — التاجر
+             * فعلاً ممكن ياخد نفس الصنف بسعرين (باقي شحنة قديمة
+             * بسعرها)، والفاتورة لازم تقول كده.
+             */
+            $key = $product->id.'@'.number_format($unitPrice, 2, '.', '');
 
             if (isset($lines[$key])) {
                 $lines[$key]['quantity'] += $quantity;
@@ -239,7 +252,24 @@ class InvoiceService
     {
         $errors = [];
 
+        /*
+         * الجمع بالصنف — مش بالسطر.
+         *
+         * السطور بتتقسم بالسعر، فنفس الصنف ممكن يبقى في أكتر من سطر.
+         * لو فحصنا كل سطر لوحده، سطرين كل واحد جوه المتاح ومجموعهم
+         * أكبر منه كانوا هيعدّوا — والمخزن بيلاقي نفسه ناقص.
+         */
+        $wanted = [];
+
         foreach ($lines as $index => $line) {
+            $id = $line['product']->id;
+
+            $wanted[$id] ??= ['product' => $line['product'], 'quantity' => 0.0, 'index' => $index];
+            $wanted[$id]['quantity'] += $line['quantity'];
+        }
+
+        foreach ($wanted as $line) {
+            $index = $line['index'];
             $available = $this->inventory->availableFor($line['product']->id, $warehouseId, $exceptOrderId);
             $reserved = $this->inventory->reservedFor($line['product']->id, $warehouseId, $exceptOrderId);
 

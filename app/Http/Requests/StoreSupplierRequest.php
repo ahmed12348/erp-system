@@ -29,6 +29,8 @@ class StoreSupplierRequest extends FormRequest
                 Rule::unique('suppliers', 'name')->ignore($this->route('supplier')),
             ],
             'country' => ['nullable', 'string', 'max:100'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'tax_number' => ['nullable', 'string', 'max:50'],
             'currency' => ['required', 'string', Rule::in(self::CURRENCIES)],
             'phone' => ['nullable', 'string', 'max:50'],
             'opening_balance' => ['nullable', 'numeric'],

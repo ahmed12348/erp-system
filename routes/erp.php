@@ -7,6 +7,7 @@ use App\Http\Controllers\Erp\CompanyProfileController;
 use App\Http\Controllers\Erp\CustomerController;
 use App\Http\Controllers\Erp\CustomerPaymentController;
 use App\Http\Controllers\Erp\DashboardController;
+use App\Http\Controllers\Erp\DocumentLinkController;
 use App\Http\Controllers\Erp\DraftInvoiceController;
 use App\Http\Controllers\Erp\EtaController;
 use App\Http\Controllers\Erp\ExpenseController;
@@ -277,3 +278,13 @@ Route::middleware('signed')
 Route::middleware('signed')
     ->get('invoices/{invoice}/pdf', [ExportController::class, 'signedInvoice'])
     ->name('invoices.pdf');
+
+/*
+ * الرابط القصير — ده اللي بيروح في رسالة الواتساب.
+ *
+ * الرابط الموقّع طوله ٢٠٠ حرف، وده بياخد نص الرسالة وبيتقطّع في بعض
+ * العملاء. ده عشرة. بيحوّل على الموقّع، فمنطق الـ PDF في مكان واحد.
+ */
+Route::get('i/{token}', [DocumentLinkController::class, 'show'])
+    ->name('documents.short')
+    ->where('token', '[a-z0-9]{10}');

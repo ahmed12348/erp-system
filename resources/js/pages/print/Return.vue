@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import AccountSummary from '@/components/AccountSummary.vue';
+import type { Summary } from '@/components/AccountSummary.vue';
 import PrintSheet from '@/components/print/PrintSheet.vue';
+import type { CompanyHeader } from '@/components/print/PrintSheet.vue';
 import { formatDate, formatMoney, formatQuantity } from '@/lib/format';
 
 const props = defineProps<{
-    company: string;
+    company: CompanyHeader | string;
     doc: {
         number: string;
         type: string;
@@ -30,6 +33,8 @@ const props = defineProps<{
         }[];
         refunds: { id: number; amount: number; method: string }[];
     };
+    /** رصيد الطرف وقت المرتجع ده */
+    summary: Summary | null;
     printedAt: string;
 }>();
 
@@ -203,6 +208,15 @@ const title = isSaleReturn ? 'إشعار خصم — مرتجع مبيعات' : '
                 </tr>
             </tfoot>
         </table>
+
+        <!-- رصيد الطرف بعد المرتجع — نفس حساب الشاشة -->
+        <section v-if="summary" class="mt-5 flex justify-start">
+            <AccountSummary
+                :summary="summary"
+                :party-label="isSaleReturn ? 'التاجر' : 'المورد'"
+                print
+            />
+        </section>
 
         <p v-if="doc.refunds.length" class="mt-4 text-[13px]">
             <span class="font-semibold">اترد نقدي:</span>

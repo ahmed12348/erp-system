@@ -44,6 +44,8 @@ class SupplierController extends Controller
                 'id' => $supplier->id,
                 'name' => $supplier->name,
                 'country' => $supplier->country,
+                'address' => $supplier->address,
+                'taxNumber' => $supplier->tax_number,
                 'phone' => $supplier->phone,
                 'currency' => $supplier->currency,
                 'openingBalance' => (float) $supplier->opening_balance,

@@ -22,7 +22,7 @@ class Customer extends Model
     public const TIERS = ['sale', 'wholesale'];
 
     protected $fillable = [
-        'name', 'phone', 'city', 'address', 'price_tier', 'sales_rep_id',
+        'name', 'phone', 'city', 'address', 'tax_number', 'price_tier', 'sales_rep_id',
         'credit_limit', 'opening_balance', 'notes', 'is_active',
     ];
 

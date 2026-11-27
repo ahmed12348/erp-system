@@ -27,6 +27,8 @@ type Row = {
     id: number;
     name: string;
     country: string | null;
+    address: string | null;
+    taxNumber: string | null;
     phone: string | null;
     currency: string;
     openingBalance: number;
@@ -60,6 +62,8 @@ const open = ref(false);
 const form = useForm({
     name: '',
     country: '',
+    address: '',
+    tax_number: '',
     currency: 'USD',
     phone: '',
     opening_balance: 0 as number | string,
@@ -72,6 +76,8 @@ function openCreate() {
     form.defaults({
         name: '',
         country: '',
+        address: '',
+        tax_number: '',
         currency: props.currencies.includes('USD')
             ? 'USD'
             : (props.currencies[0] ?? 'EGP'),
@@ -90,6 +96,8 @@ function openEdit(row: Row) {
     form.defaults({
         name: row.name,
         country: row.country ?? '',
+        address: row.address ?? '',
+        tax_number: row.taxNumber ?? '',
         currency: row.currency,
         phone: row.phone ?? '',
         opening_balance: row.openingBalance,
@@ -344,6 +352,40 @@ const SELECT_CLASS =
                                 data-test="supplier-country"
                             />
                             <InputError :message="form.errors.country" />
+                        </div>
+
+                        <div class="space-y-2">
+                            <Label for="supplier-tax">
+                                الرقم الضريبي
+                                <span class="text-muted-foreground"
+                                    >(اختياري)</span
+                                >
+                            </Label>
+                            <Input
+                                id="supplier-tax"
+                                v-model="form.tax_number"
+                                dir="ltr"
+                                class="text-start"
+                                autocomplete="off"
+                                data-test="supplier-tax"
+                            />
+                            <InputError :message="form.errors.tax_number" />
+                        </div>
+
+                        <div class="space-y-2 sm:col-span-2">
+                            <Label for="supplier-address">
+                                العنوان
+                                <span class="text-muted-foreground"
+                                    >(اختياري — بيتطبع على الفاتورة)</span
+                                >
+                            </Label>
+                            <Input
+                                id="supplier-address"
+                                v-model="form.address"
+                                autocomplete="off"
+                                data-test="supplier-address"
+                            />
+                            <InputError :message="form.errors.address" />
                         </div>
 
                         <div class="space-y-2">

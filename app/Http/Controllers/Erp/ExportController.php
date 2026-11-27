@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Models\Supplier;
 use App\Services\CustomerService;
 use App\Services\ExportBuilder;
+use App\Services\InvoiceDocumentPresenter;
 use App\Services\PdfService;
 use App\Services\PurchaseQueryService;
 use App\Services\ReturnService;
@@ -36,6 +37,7 @@ class ExportController extends Controller
         private readonly ExportBuilder $builder,
         private readonly PdfService $pdf,
         private readonly SpreadsheetService $excel,
+        private readonly InvoiceDocumentPresenter $documents,
     ) {}
 
     /**
@@ -213,6 +215,27 @@ class ExportController extends Controller
     public function invoice(Request $request, Invoice $invoice): Response
     {
         abort_if($invoice->isDraft(), 404);
+
+        /*
+         * الـ PDF ليه قالبه الخاص.
+         *
+         * الفاتورة مستند بيروح للتاجر، مش تقرير داخلي: محتاجة صندوق
+         * بياناتها وصندوق بيانات الطرف وإجماليات في صندوق تحت الجدول
+         * وتوقيعات. جدول `pdf.table` العام بيخدم التقارير كويس، بس
+         * الفاتورة اللي بتطلع منه بتتقرا ككشف مش كفاتورة.
+         *
+         * الإكسيل بيفضل على الجدول العام — اللي بينزّله بيجمع أرقام
+         * مش بيدّي ورقة لحد.
+         */
+        if ($request->query('format') !== 'excel') {
+            $document = $this->documents->present($invoice);
+
+            return $this->pdf->download('pdf.invoice', [
+                ...$document,
+                'company' => CompanyProfile::current()->present(),
+                'printedAt' => now()->toDateString(),
+            ], $document['title']);
+        }
 
         $invoice->load(['items.product:id,sku,name,unit', 'customer', 'supplier']);
 

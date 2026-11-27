@@ -32,6 +32,7 @@ type Row = {
     phone: string | null;
     city: string | null;
     address: string | null;
+    taxNumber: string | null;
     price_tier: string;
     sales_rep_id: number | null;
     sales_rep?: { id: number; name: string } | null;
@@ -95,6 +96,7 @@ const form = useForm({
     city: '',
     phone: '',
     address: '',
+    tax_number: '',
     price_tier: 'sale',
     sales_rep_id: '' as number | '',
     credit_limit: '' as number | string,
@@ -110,6 +112,7 @@ function openCreate() {
         city: '',
         phone: '',
         address: '',
+        tax_number: '',
         price_tier: 'sale',
         sales_rep_id: '',
         credit_limit: '',
@@ -129,6 +132,7 @@ function openEdit(row: Row) {
         city: row.city ?? '',
         phone: row.phone ?? '',
         address: row.address ?? '',
+        tax_number: row.taxNumber ?? '',
         price_tier: row.price_tier,
         sales_rep_id: row.sales_rep_id ?? '',
         credit_limit: row.credit_limit === null ? '' : Number(row.credit_limit),
@@ -562,6 +566,24 @@ const SELECT_CLASS =
                                 data-test="customer-address"
                             />
                             <InputError :message="form.errors.address" />
+                        </div>
+
+                        <div class="space-y-2 sm:col-span-2">
+                            <Label for="customer-tax">
+                                الرقم الضريبي
+                                <span class="text-muted-foreground"
+                                    >(اختياري — بيتطبع على الفاتورة)</span
+                                >
+                            </Label>
+                            <Input
+                                id="customer-tax"
+                                v-model="form.tax_number"
+                                dir="ltr"
+                                class="text-start"
+                                autocomplete="off"
+                                data-test="customer-tax"
+                            />
+                            <InputError :message="form.errors.tax_number" />
                         </div>
 
                         <div class="space-y-2 sm:col-span-2">

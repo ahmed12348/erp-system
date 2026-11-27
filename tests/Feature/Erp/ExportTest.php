@@ -3,6 +3,7 @@
 namespace Tests\Feature\Erp;
 
 use App\Models\Category;
+use App\Models\CompanyProfile;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
@@ -412,6 +413,50 @@ class ExportTest extends TestCase
             rawurlencode('فاتورة بيع S-2026-00001'),
             $response->headers->get('content-disposition'),
         );
+    }
+
+    /**
+     * الفاتورة بتتعرض بقالبها هي، مش بالجدول العام.
+     *
+     * الرندر حقيقي بالكامل — من غيره القالب الجديد كان ممكن يقع على
+     * الإنتاج ومحدش ياخد باله: `pdf.invoice` فيه متغيّرات كتير جاية من
+     * `InvoiceDocumentPresenter`، وأي واحد ناقص بيبقى 500.
+     */
+    public function test_the_invoice_pdf_renders_through_its_own_layout(): void
+    {
+        $pdf = $this->actingAs($this->admin)
+            ->get("/exports/invoices/{$this->invoice->id}")
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->getContent();
+
+        // mPDF بيكتب نسخة PDF في أول بايتات الملف
+        $this->assertStringStartsWith('%PDF-', $pdf);
+        $this->assertGreaterThan(2_000, strlen($pdf));
+    }
+
+    /** الإكسيل لسه على الجدول العام — اللي بينزّله بيجمع أرقام */
+    public function test_the_invoice_still_downloads_as_excel(): void
+    {
+        $this->actingAs($this->admin)
+            ->get("/exports/invoices/{$this->invoice->id}?format=excel")
+            ->assertOk()
+            ->assertHeader(
+                'content-type',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            );
+    }
+
+    /** ملخّص الحساب بيختفي من الورقة لما الإعداد يتقفل */
+    public function test_the_invoice_pdf_renders_without_the_balance_box(): void
+    {
+        CompanyProfile::current()
+            ->update(['show_balance_on_invoice' => false]);
+
+        $this->actingAs($this->admin)
+            ->get("/exports/invoices/{$this->invoice->id}")
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
     }
 
     // ── قوايم الفواتير ────────────────────────────────────────────

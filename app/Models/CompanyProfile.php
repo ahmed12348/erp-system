@@ -31,12 +31,32 @@ class CompanyProfile extends Model
      */
     protected $activityFields = [
         'name', 'address', 'phones', 'tax_number', 'commercial_registry', 'footer_note',
+        'show_balance_on_invoice',
     ];
 
     protected $fillable = [
         'name', 'logo_path', 'address', 'phones',
         'tax_number', 'commercial_registry', 'footer_note',
+        'show_balance_on_invoice',
     ];
+
+    protected function casts(): array
+    {
+        return ['show_balance_on_invoice' => 'boolean'];
+    }
+
+    /**
+     * «إظهار رصيد التاجر في الفاتورة» — مفتوح لحد ما يتقفل صراحةً.
+     *
+     * `?? true` مش دفاع زيادة: الصف اللي لسه اتعمل بـ `create()`
+     * مابيرجعش بالقيم الافتراضية بتاعة الداتابيز في نفس الطلب، فالخانة
+     * بتبقى null لحد أول قراءة من القرص. من غير الافتراضي هنا، أول
+     * فاتورة على نظام جديد كانت بتقع.
+     */
+    public function showsBalance(): bool
+    {
+        return $this->show_balance_on_invoice ?? true;
+    }
 
     /**
      * بيانات الشركة الحالية — بتتعمل لو لسه مااتسجّلتش.
@@ -101,6 +121,7 @@ class CompanyProfile extends Model
             'taxNumber' => $this->tax_number,
             'commercialRegistry' => $this->commercial_registry,
             'footerNote' => $this->footer_note,
+            'showBalance' => $this->showsBalance(),
         ];
     }
 }

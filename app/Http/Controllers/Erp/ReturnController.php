@@ -10,7 +10,9 @@ use App\Models\CompanyProfile;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Warehouse;
+use App\Services\AccountSummaryService;
 use App\Services\AttachmentService;
+use App\Services\DocumentShareService;
 use App\Services\EtaService;
 use App\Services\InventoryService;
 use App\Services\PaymentService;
@@ -18,6 +20,7 @@ use App\Services\ReturnService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -31,6 +34,8 @@ class ReturnController extends Controller
         private readonly ReturnService $returns,
         private readonly InventoryService $inventory,
         private readonly AttachmentService $attachments,
+        private readonly AccountSummaryService $summaries,
+        private readonly DocumentShareService $share,
     ) {}
 
     public function index(Request $request): Response
@@ -180,6 +185,14 @@ class ReturnController extends Controller
 
         return Inertia::render('returns/Show', [
             'doc' => $this->present($return),
+            // رصيد الطرف وقت المرتجع ده
+            'summary' => $this->summaries->forInvoice($return),
+            'pdfUrl' => URL::temporarySignedRoute(
+                'invoices.pdf',
+                now()->addWeek(),
+                ['invoice' => $return->id],
+            ),
+            'whatsappText' => $this->share->message($return),
             'breadcrumbs' => [
                 ...$this->breadcrumbs($return->type),
                 ['title' => $return->number, 'href' => route('returns.show', $return)],
@@ -217,6 +230,7 @@ class ReturnController extends Controller
         return Inertia::render('print/Return', [
             'company' => CompanyProfile::current()->present(),
             'doc' => $this->present($return),
+            'summary' => $this->summaries->forInvoice($return),
             'printedAt' => now()->toDateString(),
         ]);
     }
@@ -252,6 +266,9 @@ class ReturnController extends Controller
             'createdBy' => $return->user?->name,
             'warehouse' => $return->warehouse?->name,
             'party' => $return->customer?->name ?? $return->supplier?->name,
+            'partyPhone' => $return->customer?->phone ?? $return->supplier?->phone,
+            'partyType' => $return->customer_id !== null ? 'customer' : 'supplier',
+            'partyId' => $return->customer_id ?? $return->supplier_id,
             'partyLink' => $return->customer_id
                 ? "/customers/{$return->customer_id}"
                 : ($return->supplier_id ? "/suppliers/{$return->supplier_id}" : null),
