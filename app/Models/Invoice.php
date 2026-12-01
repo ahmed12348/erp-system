@@ -97,39 +97,55 @@ class Invoice extends Model
 
     protected $appends = ['remaining'];
 
+    /** @return BelongsTo<Customer, $this> */
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
     }
 
+    /** @return BelongsTo<Supplier, $this> */
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class);
     }
 
+    /** @return BelongsTo<Warehouse, $this> */
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    /** المندوب — بتتورّث من التاجر وقت إنشاء الفاتورة */
+    /**
+     * المندوب — بتتورّث من التاجر وقت إنشاء الفاتورة.
+     *
+     * @return BelongsTo<SalesRep, $this>
+     */
     public function salesRep(): BelongsTo
     {
         return $this->belongsTo(SalesRep::class);
     }
 
-    /** الفاتورة الأصلية — للمرتجعات */
+    /**
+     * الفاتورة الأصلية — للمرتجعات.
+     *
+     * @return BelongsTo<self, $this>
+     */
     public function originalInvoice(): BelongsTo
     {
         return $this->belongsTo(self::class, 'original_invoice_id');
     }
 
-    /** المرتجعات اللي اتعملت على الفاتورة دي */
+    /**
+     * المرتجعات اللي اتعملت على الفاتورة دي.
+     *
+     * @return HasMany<self, $this>
+     */
     public function returns(): HasMany
     {
         return $this->hasMany(self::class, 'original_invoice_id');
@@ -147,21 +163,25 @@ class Invoice extends Model
             : null;
     }
 
+    /** @return HasMany<InvoiceItem, $this> */
     public function items(): HasMany
     {
         return $this->hasMany(InvoiceItem::class);
     }
 
+    /** @return HasMany<Payment, $this> */
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
     }
 
+    /** @return MorphMany<Attachment, $this> */
     public function attachments(): MorphMany
     {
         return $this->morphMany(Attachment::class, 'attachable');
     }
 
+    /** @return MorphMany<StockMovement, $this> */
     public function movements(): MorphMany
     {
         return $this->morphMany(StockMovement::class, 'reference');

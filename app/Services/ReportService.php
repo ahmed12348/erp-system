@@ -9,7 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * تقارير المبيعات والمخزون.
+ * تقارير المبيعات والمشتريات والمخزون.
  *
  * كل الفواتير اللي بتدخل التقارير مؤكّدة (confirmed) بس — المسودّات
  * والملغي مابيدخلوش أي رقم.
@@ -76,6 +76,89 @@ class ReportService
 
         return [
             'rows' => $rows,
+            'totals' => [
+                'count' => (float) array_sum(array_column($rows, 'count')),
+                'net' => round(array_sum(array_column($rows, 'net')), 2),
+                'tax' => round(array_sum(array_column($rows, 'tax')), 2),
+                'total' => round(array_sum(array_column($rows, 'total')), 2),
+                'paid' => round(array_sum(array_column($rows, 'paid')), 2),
+            ],
+        ];
+    }
+
+    /**
+     * مشتريات على فترة، مجمّعة باليوم أو الشهر.
+     *
+     * فواتير الشراء بعملة المورد، فالتجميع بيتعمل بالجنيه (الإجمالي ×
+     * سعر الصرف) — من غير كده مجموع فاتورتين واحدة بالدولار وواحدة
+     * بالليرة بيبقى رقم مالوش معنى. ومعاه تقسيم بالعملة عشان اللي
+     * عايز يشوف الرقم الأصلي يلاقيه.
+     *
+     * @return array{rows: list<array<string, mixed>>, byCurrency: list<array<string, mixed>>, totals: array<string, float>}
+     */
+    public function purchasesByPeriod(string $from, string $to, string $groupBy = 'month'): array
+    {
+        $invoices = Invoice::query()
+            ->where('type', Invoice::TYPE_PURCHASE)
+            ->where('status', Invoice::STATUS_CONFIRMED)
+            ->where('date', '>=', Carbon::parse($from)->toDateString())
+            ->where('date', '<', Carbon::parse($to)->addDay()->toDateString())
+            ->orderBy('number')
+            ->get(['id', 'number', 'date', 'currency', 'exchange_rate', 'subtotal', 'tax', 'total', 'paid']);
+
+        $buckets = [];
+        $currencies = [];
+
+        foreach ($invoices as $invoice) {
+            $rate = (float) $invoice->exchange_rate ?: 1.0;
+
+            // التجميع في PHP عشان صيغ التاريخ في MySQL و SQLite مختلفة
+            $key = $groupBy === 'day'
+                ? $invoice->date->toDateString()
+                : $invoice->date->format('Y-m');
+
+            $buckets[$key] ??= ['period' => $key, 'count' => 0, 'net' => 0.0, 'tax' => 0.0, 'total' => 0.0, 'paid' => 0.0];
+
+            $buckets[$key]['count']++;
+            $buckets[$key]['net'] += (float) $invoice->subtotal * $rate;
+            $buckets[$key]['tax'] += (float) $invoice->tax * $rate;
+            $buckets[$key]['total'] += (float) $invoice->total * $rate;
+            $buckets[$key]['paid'] += (float) $invoice->paid * $rate;
+
+            $currency = $invoice->currency;
+            $currencies[$currency] ??= ['currency' => $currency, 'count' => 0, 'total' => 0.0, 'totalEgp' => 0.0];
+            $currencies[$currency]['count']++;
+            $currencies[$currency]['total'] += (float) $invoice->total;
+            $currencies[$currency]['totalEgp'] += (float) $invoice->total * $rate;
+        }
+
+        krsort($buckets);
+
+        $rows = [];
+
+        foreach ($buckets as $bucket) {
+            $rows[] = [
+                ...$bucket,
+                'net' => round($bucket['net'], 2),
+                'tax' => round($bucket['tax'], 2),
+                'total' => round($bucket['total'], 2),
+                'paid' => round($bucket['paid'], 2),
+            ];
+        }
+
+        $byCurrency = [];
+
+        foreach ($currencies as $currency) {
+            $byCurrency[] = [
+                ...$currency,
+                'total' => round($currency['total'], 2),
+                'totalEgp' => round($currency['totalEgp'], 2),
+            ];
+        }
+
+        return [
+            'rows' => $rows,
+            'byCurrency' => $byCurrency,
             'totals' => [
                 'count' => (float) array_sum(array_column($rows, 'count')),
                 'net' => round(array_sum(array_column($rows, 'net')), 2),

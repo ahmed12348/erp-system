@@ -6,8 +6,12 @@ use App\Enums\ErpRole;
 use App\Mcp\Tools\ForecastNeeds;
 use App\Mcp\Tools\InvoiceLookup;
 use App\Mcp\Tools\LowStockProducts;
+use App\Mcp\Tools\PurchasesSummary;
+use App\Mcp\Tools\RecentInvoices;
 use App\Mcp\Tools\SlowMovingProducts;
 use App\Mcp\Tools\StockLookup;
+use App\Mcp\Tools\SupplierBalance;
+use App\Mcp\Tools\TopPayables;
 
 /**
  * وكيل المشتريات — نشتري إيه وبكام.
@@ -29,7 +33,7 @@ class PurchasingAgent extends Agent
 
     public function description(): string
     {
-        return 'نطلب إيه، وفواتير الموردين';
+        return 'نطلب إيه، فواتير الموردين، والمستحق عليهم';
     }
 
     public function instructions(): string
@@ -45,19 +49,25 @@ class PurchasingAgent extends Agent
 
             فواتير الشراء بعملة المورد ومعاها سعر صرف. لما تقول رقم، قول
             بعملته زي ما الأداة رجّعته، وماتحوّلش بنفسك.
+
+            رصيد المورد الموجب يعني إحنا اللي عليه فلوس — عكس التاجر
+            بالظبط.
             TXT;
     }
 
     public function brief(): string
     {
         return 'الشراء — ماتوصّيش بشراء صنف الأداة قالت إنه راكد، وفواتير '
-            .'الشراء بعملة المورد فقول الرقم بعملته وماتحوّلش.';
+            .'الشراء بعملة المورد فقول الرقم بعملته وماتحوّلش، ورصيد '
+            .'المورد الموجب يعني إحنا اللي عليه.';
     }
 
     public function starters(): array
     {
         return [
             'أطلب إيه الشهر الجاي؟',
+            'إحنا علينا كام للموردين؟',
+            'مشترياتنا الشهر ده كام؟',
             'إيه الأصناف اللي تحت حد الطلب؟',
             'إيه البضاعة الراكدة اللي ماتتطلبش تاني؟',
             'وريني تفاصيل فاتورة شراء',
@@ -72,6 +82,10 @@ class PurchasingAgent extends Agent
             SlowMovingProducts::class,
             StockLookup::class,
             InvoiceLookup::class,
+            RecentInvoices::class,
+            PurchasesSummary::class,
+            SupplierBalance::class,
+            TopPayables::class,
         ];
     }
 

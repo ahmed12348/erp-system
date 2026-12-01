@@ -9,14 +9,18 @@ use App\Mcp\Tools\ForecastNeeds;
 use App\Mcp\Tools\InvoiceLookup;
 use App\Mcp\Tools\LastLogin;
 use App\Mcp\Tools\LowStockProducts;
+use App\Mcp\Tools\PurchasesSummary;
 use App\Mcp\Tools\RecentActivity;
+use App\Mcp\Tools\RecentInvoices;
 use App\Mcp\Tools\RepsComparison;
 use App\Mcp\Tools\SalesBreakdown;
 use App\Mcp\Tools\SalesDecline;
 use App\Mcp\Tools\SalesSummary;
 use App\Mcp\Tools\SlowMovingProducts;
 use App\Mcp\Tools\StockLookup;
+use App\Mcp\Tools\SupplierBalance;
 use App\Mcp\Tools\TopDebtors;
+use App\Mcp\Tools\TopPayables;
 use App\Mcp\Tools\TopProducts;
 use App\Mcp\Tools\TraderBalance;
 use App\Mcp\Tools\WhoDid;
@@ -34,7 +38,8 @@ use Laravel\Mcp\Server\Attributes\Version;
     القواعد المهمة وانت بتقرا الأرقام:
     - كل المبالغ بالجنيه المصري إلا لو الأداة كتبت العملة صراحةً (فواتير
       الشراء ممكن تكون بالدولار أو اليورو أو الليرة ومعاها سعر الصرف).
-    - رصيد التاجر موجب يعني عليه فلوس للشركة.
+    - رصيد التاجر موجب يعني عليه فلوس للشركة، ورصيد المورد موجب يعني الشركة
+      عليها فلوس ليه.
     - رصيد المخزون = مجموع حركات المخزون، مفيش عمود رصيد مخزّن.
     - التواريخ بصيغة YYYY-MM-DD.
     - الفواتير المؤكّدة بس هي اللي بتدخل الحسابات — المسودات بره كل حاجة.
@@ -68,8 +73,14 @@ class ErpServer extends Server
         TraderBalance::class,
         TopDebtors::class,
 
+        // المشتريات والموردين
+        PurchasesSummary::class,
+        SupplierBalance::class,
+        TopPayables::class,
+
         // الفواتير
         InvoiceLookup::class,
+        RecentInvoices::class,
 
         // الصورة العامة
         CompanyOverview::class,

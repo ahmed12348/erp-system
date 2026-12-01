@@ -5,9 +5,11 @@ namespace App\Ai\Agents;
 use App\Enums\ErpRole;
 use App\Mcp\Tools\CompanyOverview;
 use App\Mcp\Tools\LastLogin;
+use App\Mcp\Tools\PurchasesSummary;
 use App\Mcp\Tools\RecentActivity;
 use App\Mcp\Tools\SalesBreakdown;
 use App\Mcp\Tools\TopDebtors;
+use App\Mcp\Tools\TopPayables;
 use App\Mcp\Tools\WhoDid;
 
 /**
@@ -75,6 +77,8 @@ class AdminAgent extends Agent
             CompanyOverview::class,
             SalesBreakdown::class,
             TopDebtors::class,
+            TopPayables::class,
+            PurchasesSummary::class,
         ];
     }
 

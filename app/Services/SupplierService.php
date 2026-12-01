@@ -128,22 +128,57 @@ class SupplierService
         ];
     }
 
+    /**
+     * المستحق لكل مورد — بعملته وبالجنيه، مرتّب من الأكبر.
+     *
+     * الرصيد بعملة المورد هو الرقم اللي بيتحاسب بيه فعلاً؛ اللي
+     * بالجنيه للترتيب والمقارنة بس، عشان «مين أكتر مورد علينا؟» يبقى
+     * ليها إجابة واحدة مهما كانت عملاتهم مختلفة.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function payables(): array
+    {
+        return Supplier::query()
+            ->orderBy('name')
+            ->get()
+            ->map(function (Supplier $supplier): array {
+                $summary = $this->summary($supplier);
+                $rate = $this->latestRateFor($supplier);
+
+                return [
+                    'name' => $supplier->name,
+                    'country' => $supplier->country,
+                    'currency' => $supplier->currency,
+                    'balance' => $summary['balance'],
+                    'rate' => $rate,
+                    'balanceEgp' => round($summary['balance'] * $rate, 2),
+                    'invoiceCount' => $summary['invoiceCount'],
+                ];
+            })
+            ->sortByDesc('balanceEgp')
+            ->values()
+            ->all();
+    }
+
     /** إجمالي المستحق لكل الموردين بالجنيه */
     public function totalPayableEgp(): float
     {
-        $total = 0.0;
+        return round(array_sum(array_column($this->payables(), 'balanceEgp')), 2);
+    }
 
-        foreach (Supplier::all() as $supplier) {
-            $summary = $this->summary($supplier);
-            $rate = (float) ($supplier->invoices()
-                ->where('type', Invoice::TYPE_PURCHASE)
-                ->latest('date')
-                ->value('exchange_rate') ?? 1);
-
-            $total += $summary['balance'] * $rate;
-        }
-
-        return round($total, 2);
+    /**
+     * سعر صرف المورد — من آخر فاتورة شراء ليه.
+     *
+     * المورد ممكن ما يكونش ليه فواتير أصلاً (رصيد افتتاحي بس)، فبنرجع
+     * على 1 بدل ما نصفّر رصيده.
+     */
+    private function latestRateFor(Supplier $supplier): float
+    {
+        return (float) ($supplier->invoices()
+            ->where('type', Invoice::TYPE_PURCHASE)
+            ->latest('date')
+            ->value('exchange_rate') ?? 1);
     }
 
     /**

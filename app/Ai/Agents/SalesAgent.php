@@ -4,6 +4,8 @@ namespace App\Ai\Agents;
 
 use App\Enums\ErpRole;
 use App\Mcp\Tools\BestCustomers;
+use App\Mcp\Tools\InvoiceLookup;
+use App\Mcp\Tools\RecentInvoices;
 use App\Mcp\Tools\RepsComparison;
 use App\Mcp\Tools\SalesBreakdown;
 use App\Mcp\Tools\SalesDecline;
@@ -29,7 +31,7 @@ class SalesAgent extends Agent
 
     public function description(): string
     {
-        return 'الأداء، التجار، المندوبين، وأسباب النزول';
+        return 'الأداء، التجار، المندوبين، فواتير البيع، وأسباب النزول';
     }
 
     public function instructions(): string
@@ -47,6 +49,8 @@ class SalesAgent extends Agent
             تقارن بينهم.
 
             رصيد التاجر الموجب يعني عليه فلوس للشركة.
+
+            وأسئلة الفواتير من مجالك: «آخر فاتورة» و«تفاصيل فاتورة رقم كذا».
             TXT;
     }
 
@@ -61,6 +65,7 @@ class SalesAgent extends Agent
     {
         return [
             'مبيعات الشهر ده عاملة إيه عن اللي فات؟',
+            'هاتلي آخر فاتورة بيع اتعملت',
             'المبيعات نزلت ليه؟',
             'مين أحسن التجار وأسرعهم في السداد؟',
             'قارن لي أداء المندوبين',
@@ -78,6 +83,8 @@ class SalesAgent extends Agent
             RepsComparison::class,
             TraderBalance::class,
             TopDebtors::class,
+            RecentInvoices::class,
+            InvoiceLookup::class,
         ];
     }
 

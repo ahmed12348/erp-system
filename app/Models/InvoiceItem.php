@@ -45,11 +45,13 @@ class InvoiceItem extends Model
         return abs((float) $this->total - $this->expectedTotal()) <= 0.01;
     }
 
+    /** @return BelongsTo<Invoice, $this> */
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
     }
 
+    /** @return BelongsTo<Product, $this> */
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);

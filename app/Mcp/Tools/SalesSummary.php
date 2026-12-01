@@ -32,6 +32,11 @@ class SalesSummary extends Tool
         $report = $this->reports->salesByPeriod($from, $to, $groupBy);
         $totals = $report['totals'];
 
+        // جملة واضحة أحسن من جدول فاضي وإجماليات أصفار
+        if ($report['rows'] === []) {
+            return Response::text("لسه مفيش فواتير بيع مؤكّدة من {$from} إلى {$to}.");
+        }
+
         $rows = collect($report['rows'])->take(60)->map(fn (array $row) => [
             $row['period'],
             (string) $row['count'],

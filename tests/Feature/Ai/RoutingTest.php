@@ -343,8 +343,9 @@ class RoutingTest extends TestCase
     /**
      * المجموعة الافتراضية نفسها بتتصفّى على الدور.
      *
-     * فيها `company-overview` و`invoice-lookup`، والمندوب مش بيوصلهم
-     * من الشات العادي — فمش هياخدهم من هنا كمان.
+     * فيها `company-overview`، والمندوب مش بيوصلها من الشات العادي —
+     * فمش هياخدها من هنا كمان. `invoice-lookup` بقى بيوصله، لأن مجال
+     * المبيعات بقى بيرد على أسئلة الفواتير.
      */
     public function test_the_default_set_is_filtered_by_role(): void
     {
@@ -361,9 +362,11 @@ class RoutingTest extends TestCase
             $names = array_map(fn ($tool) => $tool->name(), $requests[1]->tools());
 
             $this->assertEqualsCanonicalizing(
-                ['low-stock-products', 'sales-summary', 'top-debtors'],
+                ['low-stock-products', 'sales-summary', 'top-debtors', 'invoice-lookup'],
                 $names,
             );
+
+            $this->assertNotContains('company-overview', $names);
         });
     }
 

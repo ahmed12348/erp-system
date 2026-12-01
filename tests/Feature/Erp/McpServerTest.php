@@ -127,8 +127,13 @@ class McpServerTest extends TestCase
             'reps-comparison',
             'trader-balance',
             'top-debtors',
+            // المشتريات والموردين
+            'purchases-summary',
+            'supplier-balance',
+            'top-payables',
             // الفواتير
             'invoice-lookup',
+            'recent-invoices',
             // الصورة العامة
             'company-overview',
             // سجل النشاط — محكومة بصلاحية المستخدم جواها
