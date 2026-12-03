@@ -7,6 +7,7 @@ use App\Models\PreparationOrder;
 use App\Models\PreparationOrderItem;
 use App\Models\Product;
 use App\Models\User;
+use App\Models\Warehouse;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -183,6 +184,200 @@ class PreparationOrderService
 
             return $order->fresh(['items.product']);
         });
+    }
+
+    // ── المسودات الممسوحة من صورة ──────────────────────────────────
+
+    /**
+     * مسودة من نتيجة مسح — **مابتحجزش**.
+     *
+     * المسودة بره حساب المتاح تمامًا (`RESERVING` فيها `open` و
+     * `prepared` بس)، فمفيش فحص رصيد هنا: ورقة اتمسحت غلط مالهاش
+     * تقفل بضاعة على تاجر محدش طلبها. الفحص بيحصل عند التأكيد.
+     *
+     * والبنود اللي الصنف فيها ما اتطابقش بتتسجّل في `scan_payload` بس
+     * — `preparation_order_items.product_id` مطلوب، فالسطر مايتكتبش
+     * قبل ما المستخدم يختار الصنف.
+     *
+     * @param  array<string, mixed>  $scan
+     */
+    public function createDraft(array $scan, User $user): PreparationOrder
+    {
+        $warehouse = Warehouse::where('is_active', true)->orderBy('id')->first();
+
+        if ($warehouse === null) {
+            throw ValidationException::withMessages([
+                'warehouse_id' => 'لازم تسجّل مخزن واحد على الأقل قبل ما تمسح طلب.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($scan, $user, $warehouse) {
+            $form = $scan['form'] ?? [];
+
+            $order = PreparationOrder::create([
+                'number' => $this->nextNumber(),
+                'customer_id' => $form['customer_id'] ?? null,
+                'warehouse_id' => $warehouse->id,
+                'user_id' => $user->id,
+                'date' => $form['date'] ?? now()->toDateString(),
+                'status' => PreparationOrder::STATUS_DRAFT,
+                'notes' => $form['notes'] ?? null,
+                'scan_payload' => $scan,
+                'scanned_at' => now(),
+            ]);
+
+            return $order;
+        });
+    }
+
+    /**
+     * حفظ مراجعة المسودة من غير تأكيد.
+     *
+     * أي مطابقة المستخدم صحّحها بإيده بتتحفظ كاسم بديل، فالمسح الجاي
+     * يعرفها لوحده — نفس تعلّم الفواتير الممسوحة بالظبط.
+     *
+     * @param  array{customer_id?: ?int, warehouse_id: int, date: string, notes?: ?string, items: list<array{product_id: int, quantity: float}>}  $data
+     */
+    public function updateDraft(PreparationOrder $order, array $data, User $user): PreparationOrder
+    {
+        $this->assertDraft($order);
+
+        return DB::transaction(function () use ($order, $data, $user) {
+            $payload = $order->scan_payload ?? [];
+
+            $this->learnFrom($payload, $data, $user);
+
+            $payload['form'] = [
+                ...($payload['form'] ?? []),
+                'customer_id' => $data['customer_id'] ?? null,
+                'date' => $data['date'],
+                'notes' => $data['notes'] ?? null,
+                'items' => $data['items'] ?? [],
+            ];
+
+            $order->update([
+                'customer_id' => $data['customer_id'] ?? null,
+                'warehouse_id' => (int) $data['warehouse_id'],
+                'date' => $data['date'],
+                'notes' => $data['notes'] ?? null,
+                'scan_payload' => $payload,
+            ]);
+
+            return $order->fresh();
+        });
+    }
+
+    /**
+     * «تأكيد الطلب» — دلوقتي بس بيتحجز.
+     *
+     * بيعدّي على نفس فحص المتاح اللي أي طلب جديد بيعدّي عليه: المسودة
+     * ممكن تكون قاعدة من امبارح والبضاعة اتباعت في الوقت ده.
+     *
+     * @param  array{customer_id: int, warehouse_id: int, date: string, notes?: ?string, items: list<array{product_id: int, quantity: float}>}  $data
+     */
+    public function confirmDraft(PreparationOrder $order, array $data, User $user): PreparationOrder
+    {
+        $this->assertDraft($order);
+
+        return DB::transaction(function () use ($order, $data, $user) {
+            $this->learnFrom($order->scan_payload ?? [], $data, $user);
+
+            $customer = Customer::findOrFail($data['customer_id']);
+            $warehouseId = (int) $data['warehouse_id'];
+
+            $lines = $this->buildLines($data['items']);
+            $this->assertAvailable($lines, $warehouseId);
+
+            // البنود بتتكتب دلوقتي بس — قبل كده كانت في `scan_payload`
+            $order->items()->delete();
+
+            foreach ($lines as $line) {
+                $order->items()->create([
+                    'product_id' => $line['product']->id,
+                    'quantity' => $line['quantity'],
+                ]);
+            }
+
+            $order->update([
+                'customer_id' => $customer->id,
+                'warehouse_id' => $warehouseId,
+                'date' => $data['date'],
+                'notes' => $data['notes'] ?? null,
+                'status' => PreparationOrder::STATUS_OPEN,
+            ]);
+
+            $order->recordActivity('confirmed', [
+                'number' => $order->number,
+                'from_scan' => true,
+                'items' => count($lines),
+            ]);
+
+            return $order->fresh(['items.product', 'customer', 'warehouse']);
+        });
+    }
+
+    /** إلغاء المسودة — بتتمسح هي ومرفقها، زي مسودة الفاتورة */
+    public function discardDraft(PreparationOrder $order): void
+    {
+        $this->assertDraft($order);
+
+        DB::transaction(function () use ($order) {
+            $order->attachments()->each(
+                fn ($attachment) => app(AttachmentService::class)->delete($attachment)
+            );
+
+            $order->items()->delete();
+            $order->delete();
+        });
+    }
+
+    /**
+     * بيتعلّم الأسماء اللي المستخدم ربطها بإيده.
+     *
+     * بنقارن اللي اتقرا من الورق باللي المستخدم مختاره دلوقتي: لو
+     * الاتنين مختلفين، يبقى ده تصحيح يستاهل نفتكره.
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>  $data
+     */
+    private function learnFrom(array $payload, array $data, User $user): void
+    {
+        $review = $payload['review'] ?? [];
+        $aliases = app(AliasService::class);
+
+        $partyName = $review['party']['extracted'] ?? null;
+        $customerId = $data['customer_id'] ?? null;
+
+        if ($partyName !== null && $customerId !== null) {
+            $customer = Customer::find($customerId);
+
+            if ($customer !== null) {
+                $aliases->rememberCustomer($customer, $partyName, $user);
+            }
+        }
+
+        // الأصناف — بالترتيب، سطر بسطر
+        $scanned = $review['items'] ?? [];
+
+        foreach ($data['items'] ?? [] as $index => $item) {
+            $productId = $item['product_id'] ?? null;
+            $raw = $scanned[$index]['extracted']['name'] ?? null;
+
+            if ($productId === null || $raw === null) {
+                continue;
+            }
+
+            $product = Product::find($productId);
+
+            if ($product !== null) {
+                $aliases->rememberProduct($product, $raw, $user);
+            }
+        }
+    }
+
+    private function assertDraft(PreparationOrder $order): void
+    {
+        abort_unless($order->isDraft(), 404);
     }
 
     /** إلغاء — بيفكّ الحجز من غير أي حركة مخزون */

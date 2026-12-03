@@ -4,12 +4,15 @@ namespace App\Http\Controllers\Erp;
 
 use App\Enums\ErpAbility;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StorePreparationOrderDraftRequest;
 use App\Http\Requests\StorePreparationOrderRequest;
+use App\Models\Attachment;
 use App\Models\CompanyProfile;
 use App\Models\Customer;
 use App\Models\PreparationOrder;
 use App\Models\PreparationOrderItem;
 use App\Models\Warehouse;
+use App\Services\AttachmentService;
 use App\Services\CustomerService;
 use App\Services\InventoryService;
 use App\Services\InvoiceService;
@@ -36,6 +39,7 @@ class PreparationOrderController extends Controller
         private readonly InventoryService $inventory,
         private readonly CustomerService $customers,
         private readonly PdfService $pdf,
+        private readonly AttachmentService $attachments,
     ) {}
 
     public function index(Request $request): Response
@@ -57,12 +61,15 @@ class PreparationOrderController extends Controller
                     'createdBy' => $order->user?->name,
                     'itemCount' => $order->items_count,
                     'invoiceId' => $order->invoice_id,
+                    // المسودة ليها شاشة تانية وبادچ لوحده
+                    'isDraft' => $order->isDraft(),
                 ]),
             'hasAny' => PreparationOrder::query()->exists(),
             'filters' => $filters,
             'statuses' => $this->statusOptions(),
             'customers' => Customer::orderBy('name')->get(['id', 'name']),
             'warehouses' => Warehouse::orderBy('name')->get(['id', 'name']),
+            // زرار «مسح طلب» بيختفي لو المساعد مقفول
             'breadcrumbs' => $this->breadcrumbs(),
         ]);
     }
@@ -100,9 +107,104 @@ class PreparationOrderController extends Controller
         return redirect()->route('preparation-orders.show', $order);
     }
 
+    // ── المسودات الممسوحة من صورة ──────────────────────────────────
+
+    /**
+     * صفحة مراجعة الطلب الممسوح.
+     *
+     * نفس فورم الطلب العادي بس متملّي من الصورة، وجنبه الصورة الأصلية،
+     * والمشكوك فيه معلّم أصفر. **ولا كرتونة محجوزة لحد دلوقتي** —
+     * الحجز بيبدأ من «تأكيد الطلب».
+     */
+    public function showDraft(PreparationOrder $draft): Response
+    {
+        Gate::authorize(ErpAbility::ManagePreparationOrders->value);
+        abort_unless($draft->isDraft(), 404);
+
+        $draft->load('attachments.user:id,name');
+
+        $payload = $draft->scan_payload ?? [];
+
+        return Inertia::render('preparation-orders/Draft', [
+            'draft' => [
+                'id' => $draft->id,
+                'number' => $draft->number,
+                'form' => $payload['form'] ?? [],
+                'review' => $payload['review'] ?? null,
+                'warehouseId' => $draft->warehouse_id,
+                'scannedAt' => $draft->scanned_at?->toDateString(),
+                // صورة الطلب بتتعرض جنب الفورم وهو بيراجع
+                'image' => $draft->attachments->map(
+                    fn (Attachment $attachment) => $this->attachments->present($attachment)
+                )->first(),
+            ],
+            'customers' => Customer::active()->orderBy('name')->get(['id', 'name', 'city']),
+            'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            // الكتالوج من غير أسعار — زي فورم الطلب العادي بالظبط
+            'products' => $this->priceFreeCatalogue(),
+            'today' => now()->toDateString(),
+            'breadcrumbs' => [...$this->breadcrumbs(), [
+                'title' => 'مراجعة طلب ممسوح',
+                'href' => route('preparation-orders.drafts.show', $draft),
+            ]],
+        ]);
+    }
+
+    /** «حفظ المسودة» — بيحفظ المراجعة من غير ما يحجز حاجة */
+    public function updateDraft(StorePreparationOrderDraftRequest $request, PreparationOrder $draft): RedirectResponse
+    {
+        Gate::authorize(ErpAbility::ManagePreparationOrders->value);
+        abort_unless($draft->isDraft(), 404);
+
+        $this->orders->updateDraft($draft, $request->validated(), $request->user());
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'اتحفظت كمسودة. مفيش كميات اتحجزت.',
+        ]);
+
+        return back();
+    }
+
+    /** «تأكيد الطلب» — دلوقتي بس بيتفحص المتاح وبيتحجز */
+    public function confirmDraft(StorePreparationOrderRequest $request, PreparationOrder $draft): RedirectResponse
+    {
+        Gate::authorize(ErpAbility::ManagePreparationOrders->value);
+        abort_unless($draft->isDraft(), 404);
+
+        $order = $this->orders->confirmDraft($draft, $request->validated(), $request->user());
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'تم تأكيد الطلب '.$order->number.' وحجز الكميات.',
+        ]);
+
+        return redirect()->route('preparation-orders.show', $order);
+    }
+
+    public function destroyDraft(PreparationOrder $draft): RedirectResponse
+    {
+        Gate::authorize(ErpAbility::ManagePreparationOrders->value);
+        abort_unless($draft->isDraft(), 404);
+
+        $this->orders->discardDraft($draft);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'اتلغت المسودة.',
+        ]);
+
+        return redirect()->route('preparation-orders.index');
+    }
+
     public function show(PreparationOrder $preparationOrder): Response
     {
         Gate::authorize(ErpAbility::ManagePreparationOrders->value);
+
+        // المسودة ليها شاشتها — الصفحة دي بتفترض بنود متكتبة وحجز قايم
+        if ($preparationOrder->isDraft()) {
+            return $this->showDraft($preparationOrder);
+        }
 
         return Inertia::render('preparation-orders/Show', [
             'order' => $this->present($preparationOrder),

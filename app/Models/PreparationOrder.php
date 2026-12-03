@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
  * طلب تحضير — ورقة بتروح للمخزن يجهّز عليها بضاعة تاجر.
@@ -36,6 +37,14 @@ class PreparationOrder extends Model
      */
     protected $activityFields = ['number', 'status', 'customer_id', 'warehouse_id', 'date', 'invoice_id', 'notes'];
 
+    /**
+     * اتمسح من صورة ولسه ما اتأكّدش — **مش بيحجز**.
+     *
+     * زي الفاتورة المسودة بالظبط: موجود في القايمة بعلامة «مسودة»
+     * وبره كل حساب. التأكيد هو اللي بيحوّله لـ `open` ويحجز.
+     */
+    public const STATUS_DRAFT = 'draft';
+
     /** اتفتح لسه — الكميات محجوزة */
     public const STATUS_OPEN = 'open';
 
@@ -53,11 +62,16 @@ class PreparationOrder extends Model
      *
      * المصدر الوحيد للحقيقة دي — `InventoryService` بيقرا منها، فأي
      * حالة جديدة بتتزوّد هنا بتسري على حساب المتاح في النظام كله.
+     *
+     * **`draft` مش منهم عن قصد**: المسودة قراءة صورة لسه ما اتراجعتش،
+     * والحجز بيمنع بيع حقيقي. ورقة اتمسحت غلط كانت هتقفل بضاعة على
+     * تاجر محدش طلبها.
      */
     public const RESERVING = [self::STATUS_OPEN, self::STATUS_PREPARED];
 
     /** الأسماء العربية للحالات */
     public const STATUS_LABELS = [
+        self::STATUS_DRAFT => 'مسودة',
         self::STATUS_OPEN => 'مفتوح',
         self::STATUS_PREPARED => 'تم التحضير',
         self::STATUS_CONVERTED => 'تم التحويل لفاتورة',
@@ -67,6 +81,7 @@ class PreparationOrder extends Model
     protected $fillable = [
         'number', 'customer_id', 'warehouse_id', 'user_id', 'date',
         'status', 'invoice_id', 'prepared_at', 'cancelled_at', 'notes',
+        'scan_payload', 'scanned_at',
     ];
 
     protected function casts(): array
@@ -75,6 +90,9 @@ class PreparationOrder extends Model
             'date' => 'date',
             'prepared_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            // نتيجة المسح — القراءة الخام والمطابقة، عشان الواجهة تلوّن
+            'scan_payload' => 'array',
+            'scanned_at' => 'datetime',
         ];
     }
 
@@ -108,6 +126,16 @@ class PreparationOrder extends Model
         return $this->hasMany(PreparationOrderItem::class);
     }
 
+    /**
+     * المرفقات — صورة الطلب الممسوح.
+     *
+     * @return MorphMany<Attachment, $this>
+     */
+    public function attachments(): MorphMany
+    {
+        return $this->morphMany(Attachment::class, 'attachable');
+    }
+
     /** الطلبات اللي لسه حاجزة كميات */
     public function scopeReserving(Builder $query): void
     {
@@ -118,6 +146,23 @@ class PreparationOrder extends Model
     public function isEditable(): bool
     {
         return in_array($this->status, self::RESERVING, true);
+    }
+
+    /**
+     * مسودة ممسوحة لسه ما اتأكّدتش.
+     *
+     * مش `isEditable()`: المسودة بتتعدّل من شاشتها هي، لكن التحضير
+     * والإلغاء مالهمش معنى عليها — مفيش حجز يتفك ولا بضاعة تتجهّز.
+     */
+    public function isDraft(): bool
+    {
+        return $this->status === self::STATUS_DRAFT;
+    }
+
+    /** المسودات — بره حساب المتاح وبره أي تقرير */
+    public function scopeDrafts(Builder $query): void
+    {
+        $query->where('status', self::STATUS_DRAFT);
     }
 
     public function statusLabel(): string

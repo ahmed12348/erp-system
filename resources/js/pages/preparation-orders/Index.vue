@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ClipboardList, Plus, Search } from '@lucide/vue';
 import { watchDebounced } from '@vueuse/core';
-import { reactive } from 'vue';
+import { computed, reactive } from 'vue';
 import EmptyState from '@/components/EmptyState.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import Pagination from '@/components/Pagination.vue';
 import type { PaginatorMeta } from '@/components/Pagination.vue';
+import ScanPreparationOrderDialog from '@/components/ScanPreparationOrderDialog.vue';
 import SectionCard from '@/components/SectionCard.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,6 +25,8 @@ type Row = {
     createdBy: string | null;
     itemCount: number;
     invoiceId: number | null;
+    /** مسودة ممسوحة — مابتحجزش، وشاشتها غير شاشة الطلب */
+    isDraft: boolean;
 };
 
 const props = defineProps<{
@@ -63,8 +66,15 @@ function apply() {
 
 watchDebounced(() => filters.search, apply, { debounce: 350 });
 
+const page = usePage();
+
+/** زرار «مسح طلب» بيختفي لو المساعد مقفول */
+const aiEnabled = computed(() => page.props.aiEnabled === true);
+
 /** المفتوح والمحضّر لسه حاجزين كميات — بنلوّنهم عشان يبانوا */
 const STATUS_TONE: Record<string, string> = {
+    // المسودة رمادية عن قصد: مش حالة شغل، دي ورقة لسه ما اتراجعتش
+    draft: 'bg-muted text-muted-foreground',
     open: 'bg-status-warning/10 text-status-warning',
     prepared: 'bg-primary/10 text-primary',
     converted: 'bg-status-good/10 text-status-good',
@@ -84,6 +94,7 @@ const SELECT_CLASS =
             :description="`${formatNumber(orders.total)} طلب`"
         >
             <template #actions>
+                <ScanPreparationOrderDialog v-if="aiEnabled" />
                 <Button as-child>
                     <Link href="/preparation-orders/create">
                         <Plus class="size-4" />
@@ -204,7 +215,11 @@ const SELECT_CLASS =
                         >
                             <td class="px-5 py-3 font-medium whitespace-nowrap">
                                 <Link
-                                    :href="`/preparation-orders/${row.id}`"
+                                    :href="
+                                        row.isDraft
+                                            ? `/preparation-orders/drafts/${row.id}`
+                                            : `/preparation-orders/${row.id}`
+                                    "
                                     class="tabular-nums hover:underline"
                                     :data-test="`order-${row.number}`"
                                 >
@@ -221,7 +236,16 @@ const SELECT_CLASS =
                                 {{ row.warehouse ?? '—' }}
                             </td>
                             <td class="px-5 py-3 tabular-nums">
-                                {{ formatNumber(row.itemCount) }}
+                                <!--
+                                    بنود المسودة لسه في القراءة مش في
+                                    الجدول، فالعدّاد هيقول صفر — شرطة
+                                    أصدق من رقم غلط.
+                                -->
+                                {{
+                                    row.isDraft
+                                        ? '—'
+                                        : formatNumber(row.itemCount)
+                                }}
                             </td>
                             <td class="px-5 py-3">
                                 <span

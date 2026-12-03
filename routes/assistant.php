@@ -3,6 +3,7 @@
 use App\Http\Controllers\Ai\AskController;
 use App\Http\Controllers\Ai\ExportAgentTableController;
 use App\Http\Controllers\Ai\ScanInvoiceController;
+use App\Http\Controllers\Ai\ScanPreparationOrderController;
 use App\Http\Controllers\Ai\WhatsAppWebhookController;
 use App\Http\Controllers\Erp\WhatsAppNumberController;
 use Illuminate\Support\Facades\Route;
@@ -32,6 +33,16 @@ Route::middleware(['auth', 'verified'])->prefix('ai')->name('ai.')->group(functi
     Route::post('scan-invoice', ScanInvoiceController::class)
         ->middleware('throttle:ai-scan')
         ->name('scan-invoice');
+
+    /*
+     * «مسح طلب» — نفس الحكاية على ورقة طلب التاجر.
+     *
+     * المسودة اللي بتطلع منه **مابتحجزش**: الحجز بيبقى بعد «تأكيد
+     * الطلب» بس، وساعتها بيتفحص المتاح زي أي طلب اتكتب بالإيد.
+     */
+    Route::post('scan-preparation-order', ScanPreparationOrderController::class)
+        ->middleware('throttle:ai-scan')
+        ->name('scan-preparation-order');
 });
 
 /*

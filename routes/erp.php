@@ -82,6 +82,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
      */
     Route::get('preparation-orders', [PreparationOrderController::class, 'index'])->name('preparation-orders.index');
     Route::get('preparation-orders/create', [PreparationOrderController::class, 'create'])->name('preparation-orders.create');
+
+    /*
+     * المسودات الممسوحة من صورة.
+     *
+     * قبل `{preparationOrder}` عشان «drafts» ما تتقراش كرقم طلب —
+     * نفس ترتيب مسودات الفواتير بالظبط.
+     */
+    Route::get('preparation-orders/drafts/{draft}', [PreparationOrderController::class, 'showDraft'])
+        ->name('preparation-orders.drafts.show');
+    Route::put('preparation-orders/drafts/{draft}', [PreparationOrderController::class, 'updateDraft'])
+        ->name('preparation-orders.drafts.update');
+    Route::post('preparation-orders/drafts/{draft}/confirm', [PreparationOrderController::class, 'confirmDraft'])
+        ->name('preparation-orders.drafts.confirm');
+    Route::delete('preparation-orders/drafts/{draft}', [PreparationOrderController::class, 'destroyDraft'])
+        ->name('preparation-orders.drafts.destroy');
     Route::post('preparation-orders', [PreparationOrderController::class, 'store'])->name('preparation-orders.store');
     Route::get('preparation-orders/{preparationOrder}', [PreparationOrderController::class, 'show'])->name('preparation-orders.show');
     Route::get('preparation-orders/{preparationOrder}/print', [PreparationOrderController::class, 'print'])->name('preparation-orders.print');

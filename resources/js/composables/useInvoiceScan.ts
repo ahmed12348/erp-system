@@ -1,7 +1,7 @@
 import { ref } from 'vue';
 
 /**
- * حالة مراجعة فاتورة ممسوحة.
+ * حالة مراجعة مستند ممسوح — فاتورة أو طلب تحضير.
  *
  * المسح بيعمل مسودة على السيرفر، وصفحة المسودة بتعرض الفورم العادي
  * متملّي. الكومبوزابل ده بيمسك حاجة واحدة بس: **الخانات اللي لسه
@@ -30,10 +30,16 @@ export type ScanItemReview = {
     matchedSku: string | null;
     unit: string | null;
     via: MatchVia;
+    /*
+     * حقول السعر على الفواتير بس — طلب التحضير مالوش سعر خالص،
+     * فبتيجي `undefined` منه ومحدش بيلوّن خانة مش موجودة.
+     */
     /** السعر جه من كتالوج النظام مش من الورق */
-    priceFromSystem: boolean;
+    priceFromSystem?: boolean;
     /** مفيش سعر لا من الورق ولا من النظام */
-    missingPrice: boolean;
+    missingPrice?: boolean;
+    /** الكمية ما اتقرتش من الورق وخدت 1 — على طلبات التحضير */
+    quantityFromDefault?: boolean;
 };
 
 export type ScanReview = {
@@ -57,7 +63,10 @@ export function useInvoiceScan() {
     /**
      * بيحدّد الخانات اللي هتتلوّن من نتيجة المسح.
      */
-    function seed(incoming: ScanReview | null, type: 'purchase' | 'sale') {
+    function seed(
+        incoming: ScanReview | null,
+        type: 'purchase' | 'sale' | 'order',
+    ) {
         review.value = incoming;
 
         if (!incoming) {
@@ -84,6 +93,11 @@ export function useInvoiceScan() {
             // السعر من النظام مش من الورق، أو مفيش سعر خالص
             if (item.priceFromSystem || item.missingPrice) {
                 keys.add(itemKey(index, 'unit_price'));
+            }
+
+            // الكمية خدت الافتراضي لأن الورق مش واضح
+            if (item.quantityFromDefault) {
+                keys.add(itemKey(index, 'quantity'));
             }
         });
 
