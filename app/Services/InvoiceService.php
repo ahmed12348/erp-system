@@ -28,6 +28,7 @@ class InvoiceService
     public function __construct(
         private readonly InventoryService $inventory,
         private readonly CostingService $costing,
+        private readonly BelowCostService $belowCost,
     ) {}
 
     /**
@@ -122,6 +123,20 @@ class InvoiceService
             $productIds = array_map(fn (array $line): int => $line['product']->id, $lines);
 
             DB::afterCommit(fn () => app(StockAlertService::class)->check($productIds));
+
+            /*
+             * البيع تحت التكلفة — تحذير مش منع.
+             *
+             * الفورم بيسأل المستخدم قبل الحفظ، والسطر ده بيسجّل القرار
+             * في سجل النشاط وبينبّه المدير والمحاسب. من غيره الخسارة
+             * مابتبانش غير آخر الشهر في تقرير الأرباح، وساعتها محدش
+             * فاكر الفاتورة اتعملت ليه.
+             */
+            $flagged = $this->belowCost->linesBelowCost($lines);
+
+            if ($flagged !== []) {
+                $this->belowCost->record($invoice, $flagged);
+            }
 
             // الطلب اتقفل والحجز اتفكّ — البضاعة اتخصمت بالفاتورة دلوقتي
             $order?->update([

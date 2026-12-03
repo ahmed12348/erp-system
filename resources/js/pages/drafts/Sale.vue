@@ -13,6 +13,10 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { itemKey, useInvoiceScan } from '@/composables/useInvoiceScan';
 import type { ScanReview } from '@/composables/useInvoiceScan';
+import {
+    belowCostConfirmation,
+    usePriceWarnings,
+} from '@/composables/usePriceWarnings';
 import { formatMoney, formatQuantity } from '@/lib/format';
 import type { BreadcrumbItem } from '@/types';
 
@@ -33,6 +37,8 @@ type ProductOption = {
     unit: string;
     salePrice: number;
     wholesalePrice: number | null;
+    /** المتوسط المرجّح — الحد اللي تحته البيعة بتبقى خسارة */
+    averageCost: number;
     stock: Record<string, number>;
 };
 
@@ -203,8 +209,31 @@ function saveDraft() {
     });
 }
 
+/**
+ * تحذيرات السعر — نفس قواعد فورم البيع العادي بالظبط.
+ *
+ * الفاتورة الممسوحة أولى بيها: السعر جاي من ورق مكتوب بخط اليد، وقراءة
+ * غلط لرقم واحد بتعمل بيعة بالخسارة محدش واخد باله منها.
+ */
+const {
+    warnings: priceWarnings,
+    belowCost,
+    totalLoss,
+} = usePriceWarnings(
+    () => form.items,
+    () => productsById.value,
+);
+
 /** «تأكيد الفاتورة» — من هنا بس بتتحرّك الأرقام */
 function confirmInvoice() {
+    // السؤال على التأكيد بس — حفظ المسودة مابيحركش حاجة أصلاً
+    if (
+        belowCost.value.length &&
+        !window.confirm(belowCostConfirmation(belowCost.value, totalLoss.value))
+    ) {
+        return;
+    }
+
     form.transform(payload()).post(`/sales/drafts/${props.draft.id}/confirm`, {
         preserveScroll: true,
     });
@@ -525,6 +554,22 @@ const SELECT_CLASS =
                                                 )
                                             "
                                         />
+                                        <p
+                                            v-if="priceWarnings.has(index)"
+                                            class="mt-1 text-xs font-medium"
+                                            :class="
+                                                priceWarnings.get(index)!
+                                                    .level === 'below-cost'
+                                                    ? 'text-status-critical'
+                                                    : 'text-status-warning'
+                                            "
+                                            :data-test="`draft-line-price-warning-${index}`"
+                                        >
+                                            {{
+                                                priceWarnings.get(index)!
+                                                    .message
+                                            }}
+                                        </p>
                                     </td>
                                     <td
                                         class="px-3 py-2 font-semibold tabular-nums"

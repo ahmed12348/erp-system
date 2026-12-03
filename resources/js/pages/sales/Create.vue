@@ -11,6 +11,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import {
+    belowCostConfirmation,
+    usePriceWarnings,
+} from '@/composables/usePriceWarnings';
 import { formatMoney, formatNumber, formatQuantity } from '@/lib/format';
 import type { BreadcrumbItem } from '@/types';
 
@@ -32,6 +36,8 @@ type ProductOption = {
     salePrice: number;
     wholesalePrice: number | null;
     purchasePrice: number;
+    /** المتوسط المرجّح — الحد اللي تحته البيعة بتبقى خسارة */
+    averageCost: number;
     minStock: number;
     stock: Record<string, number>;
 };
@@ -235,7 +241,36 @@ const shortLines = computed(() =>
         }),
 );
 
+/**
+ * تحذيرات السعر — أصفر تحت الجملة، أحمر تحت متوسط التكلفة.
+ *
+ * نفس الحساب اللي على السيرفر في `BelowCostService`: الفورم بيحذّر،
+ * والسيرفر بيسجّل وبينبّه.
+ */
+const {
+    warnings: priceWarnings,
+    belowCost,
+    totalLoss,
+} = usePriceWarnings(
+    () => form.items,
+    () => productsById.value,
+);
+
 function submit() {
+    /*
+     * البيع تحت التكلفة بيتسأل عنه — مش بيتمنع.
+     *
+     * بيحصل عن قصد (تصفية راكد، صنف قرب ينتهي، وعد لتاجر قديم)
+     * وبيحصل بالغلط (سعر قديم فضل في الدماغ بعد شحنة غالية). السؤال
+     * بالأرقام هو اللي بيفرّق بين الاتنين.
+     */
+    if (
+        belowCost.value.length &&
+        !window.confirm(belowCostConfirmation(belowCost.value, totalLoss.value))
+    ) {
+        return;
+    }
+
     form.transform((data) => ({
         ...data,
         due_date: data.due_date === '' ? null : data.due_date,
@@ -506,8 +541,34 @@ const SELECT_CLASS =
                                         min="0"
                                         dir="ltr"
                                         class="text-start"
+                                        :class="
+                                            priceWarnings.get(index)?.level ===
+                                            'below-cost'
+                                                ? 'border-status-critical'
+                                                : priceWarnings.get(index)
+                                                  ? 'border-status-warning'
+                                                  : ''
+                                        "
                                         :data-test="`line-price-${index}`"
                                     />
+                                    <!--
+                                        التحذير تحت السطر نفسه — اللي
+                                        بيكتب السعر بيشوفه وهو بيكتبه،
+                                        مش بعد ما ينزل لآخر الصفحة.
+                                    -->
+                                    <p
+                                        v-if="priceWarnings.has(index)"
+                                        class="mt-1 text-xs font-medium"
+                                        :class="
+                                            priceWarnings.get(index)!.level ===
+                                            'below-cost'
+                                                ? 'text-status-critical'
+                                                : 'text-status-warning'
+                                        "
+                                        :data-test="`line-price-warning-${index}`"
+                                    >
+                                        {{ priceWarnings.get(index)!.message }}
+                                    </p>
                                 </td>
                                 <td class="px-3 py-2">
                                     <Input
@@ -563,6 +624,34 @@ const SELECT_CLASS =
                         {{ formatQuantity(Number(line.quantity || 0)) }}
                     </li>
                 </ul>
+            </div>
+        </div>
+
+        <!--
+            البيع تحت التكلفة — أحمر زي نقص الرصيد.
+            الحفظ بيسأل قبل ما يعدّي، وبيتسجّل وبيوصل تنبيه بعده.
+        -->
+        <div
+            v-if="belowCost.length"
+            class="flex items-start gap-3 rounded-xl border border-status-critical/30 bg-status-critical/5 p-4"
+            data-test="below-cost-warning"
+        >
+            <AlertTriangle
+                class="mt-0.5 size-5 shrink-0 text-status-critical"
+            />
+            <div class="text-sm">
+                <p class="font-semibold text-status-critical">
+                    فيه بيع تحت التكلفة — خسارة
+                    {{ formatMoney(totalLoss, 'EGP', 2) }}
+                </p>
+                <ul class="mt-1 space-y-0.5 text-muted-foreground">
+                    <li v-for="(warning, i) in belowCost" :key="i">
+                        {{ warning.name }} — {{ warning.message }}
+                    </li>
+                </ul>
+                <p class="mt-1 text-muted-foreground">
+                    تقدر تكمّل، بس الحفظ هيسألك ويتسجّل في سجل النشاط.
+                </p>
             </div>
         </div>
 
