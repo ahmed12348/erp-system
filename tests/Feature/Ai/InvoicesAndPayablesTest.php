@@ -404,7 +404,9 @@ class InvoicesAndPayablesTest extends TestCase
             'المستحق للموردين' => [
                 'إحنا علينا كام للموردين؟',
                 ['purchasing'],
-                ['top-payables', 'supplier-balance'],
+                // `party-info` بقت بدل `supplier-balance` في المحادثة —
+                // بترجّع نفس الرصيد وزيادة التليفون وآخر فاتورة وآخر دفعة
+                ['top-payables', 'party-info'],
             ],
             'مشتريات الشهر' => [
                 'مشترياتنا الشهر ده كام؟',
@@ -476,8 +478,9 @@ class InvoicesAndPayablesTest extends TestCase
             $this->assertStringContainsString('مفيش بيانات، مش مفيش أداة', $system);
             $this->assertStringContainsString('لسه مفيش فواتير بيع في السيستم', $system);
 
-            // ومع القاعدة الجديدة التعليمات فضلت قصيرة
-            $this->assertLessThan(1900, mb_strlen($system));
+            // ومع القاعدة الجديدة التعليمات فضلت قصيرة — نفس السقف
+            // اللي في `AskSystemTest`، وهناك مكتوب ليه اتحرّك
+            $this->assertLessThan(2400, mb_strlen($system));
         });
     }
 

@@ -6,7 +6,9 @@ use App\Enums\ErpRole;
 use App\Mcp\Tools\FastMovingProducts;
 use App\Mcp\Tools\ForecastNeeds;
 use App\Mcp\Tools\LowStockProducts;
+use App\Mcp\Tools\PreparationOrders;
 use App\Mcp\Tools\SlowMovingProducts;
+use App\Mcp\Tools\StockDocuments;
 use App\Mcp\Tools\StockLookup;
 
 /**
@@ -26,7 +28,7 @@ class InventoryAgent extends Agent
 
     public function description(): string
     {
-        return 'النواقص، الراكد، والمتوقّع يخلص';
+        return 'النواقص، الراكد، المتوقّع يخلص، أذون المخزن والجرد، وطلبات التحضير';
     }
 
     public function instructions(): string
@@ -42,6 +44,10 @@ class InventoryAgent extends Agent
 
             لو أداة التوقّع قالت إن التاريخ أقل من شهر، **لازم** تقول للمستخدم
             إن الرقم تقريبي ومينفعش يبني عليه طلبية كبيرة. ماتخبّيش التحذير ده.
+
+            إذن المخزن ماحركش بضاعة غير بعد **الاعتماد**، وطلب التحضير
+            المفتوح أو المحضّر **بيحجز** كمياته — لسه على الرف بس متخصومة
+            من المتاح للبيع.
             TXT;
     }
 
@@ -58,6 +64,8 @@ class InventoryAgent extends Agent
             'إيه البضاعة الراكدة وكام فلوس نايمة فيها؟',
             'أشتري إيه الشهر الجاي؟',
             'إيه أكتر صنف بيتحرّك دلوقتي؟',
+            'إيه طلبات التحضير المفتوحة؟',
+            'إيه آخر أذون الخصم من المخزن؟',
         ];
     }
 
@@ -69,6 +77,8 @@ class InventoryAgent extends Agent
             SlowMovingProducts::class,
             FastMovingProducts::class,
             ForecastNeeds::class,
+            StockDocuments::class,
+            PreparationOrders::class,
         ];
     }
 

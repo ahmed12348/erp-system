@@ -6,6 +6,8 @@ use App\Enums\ErpRole;
 use App\Mcp\Tools\CompanyOverview;
 use App\Mcp\Tools\InvoiceLookup;
 use App\Mcp\Tools\LowStockProducts;
+use App\Mcp\Tools\PartyInfo;
+use App\Mcp\Tools\RecentPayments;
 use App\Mcp\Tools\SalesSummary;
 use App\Mcp\Tools\TopDebtors;
 
@@ -71,6 +73,13 @@ class GeneralAgent extends Agent
             TopDebtors::class,
             InvoiceLookup::class,
             CompanyOverview::class,
+            /*
+             * السندات وكارت الطرف في شبكة الأمان كمان: «آخر دفعة» و«رقم
+             * فلان» من أكتر الأسئلة اللي بتتسأل بصيغة مش واضحة، ومن
+             * غيرهم السؤال كان بيقع على «مش متاح عندي».
+             */
+            RecentPayments::class,
+            PartyInfo::class,
         ];
     }
 

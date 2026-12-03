@@ -118,6 +118,8 @@ class McpServerTest extends TestCase
             'slow-moving-products',
             'fast-moving-products',
             'forecast-needs',
+            'stock-documents',
+            'preparation-orders',
             // المبيعات
             'sales-summary',
             'sales-breakdown',
@@ -131,9 +133,18 @@ class McpServerTest extends TestCase
             'purchases-summary',
             'supplier-balance',
             'top-payables',
-            // الفواتير
+            // الفواتير والمرتجعات
             'invoice-lookup',
             'recent-invoices',
+            'recent-returns',
+            'return-details',
+            // الخزينة والسندات والمصروفات
+            'recent-payments',
+            'payment-details',
+            'treasury-summary',
+            'expenses-summary',
+            // كارت الطرف — ده اللي بيرد على «هات رقمه»
+            'party-info',
             // الصورة العامة
             'company-overview',
             // سجل النشاط — محكومة بصلاحية المستخدم جواها

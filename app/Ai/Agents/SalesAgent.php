@@ -5,14 +5,16 @@ namespace App\Ai\Agents;
 use App\Enums\ErpRole;
 use App\Mcp\Tools\BestCustomers;
 use App\Mcp\Tools\InvoiceLookup;
+use App\Mcp\Tools\PartyInfo;
 use App\Mcp\Tools\RecentInvoices;
+use App\Mcp\Tools\RecentReturns;
 use App\Mcp\Tools\RepsComparison;
+use App\Mcp\Tools\ReturnDetails;
 use App\Mcp\Tools\SalesBreakdown;
 use App\Mcp\Tools\SalesDecline;
 use App\Mcp\Tools\SalesSummary;
 use App\Mcp\Tools\TopDebtors;
 use App\Mcp\Tools\TopProducts;
-use App\Mcp\Tools\TraderBalance;
 
 /**
  * وكيل المبيعات — الأداء والتجار والمندوبين.
@@ -50,7 +52,7 @@ class SalesAgent extends Agent
 
             رصيد التاجر الموجب يعني عليه فلوس للشركة.
 
-            وأسئلة الفواتير من مجالك: «آخر فاتورة» و«تفاصيل فاتورة رقم كذا».
+            وأسئلة الفواتير والمرتجعات وبيانات التجار من مجالك.
             TXT;
     }
 
@@ -69,6 +71,7 @@ class SalesAgent extends Agent
             'المبيعات نزلت ليه؟',
             'مين أحسن التجار وأسرعهم في السداد؟',
             'قارن لي أداء المندوبين',
+            'هات بيانات تاجر ورقم تليفونه',
         ];
     }
 
@@ -81,10 +84,18 @@ class SalesAgent extends Agent
             TopProducts::class,
             BestCustomers::class,
             RepsComparison::class,
-            TraderBalance::class,
+            /*
+             * `PartyInfo` بدل `TraderBalance`: بترجّع نفس الرصيد وحد
+             * الائتمان، وزيادة التليفون والعنوان والمندوب وآخر فاتورة
+             * وآخر سند. أداتين بيعملوا نفس الحاجة تقريبًا بيصعّبوا
+             * الاختيار على الموديل، والتليفون هو اللي كان ناقص.
+             */
+            PartyInfo::class,
             TopDebtors::class,
             RecentInvoices::class,
             InvoiceLookup::class,
+            RecentReturns::class,
+            ReturnDetails::class,
         ];
     }
 

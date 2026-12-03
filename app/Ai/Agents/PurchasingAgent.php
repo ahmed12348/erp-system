@@ -6,11 +6,12 @@ use App\Enums\ErpRole;
 use App\Mcp\Tools\ForecastNeeds;
 use App\Mcp\Tools\InvoiceLookup;
 use App\Mcp\Tools\LowStockProducts;
+use App\Mcp\Tools\PartyInfo;
 use App\Mcp\Tools\PurchasesSummary;
 use App\Mcp\Tools\RecentInvoices;
+use App\Mcp\Tools\RecentReturns;
 use App\Mcp\Tools\SlowMovingProducts;
 use App\Mcp\Tools\StockLookup;
-use App\Mcp\Tools\SupplierBalance;
 use App\Mcp\Tools\TopPayables;
 
 /**
@@ -84,8 +85,11 @@ class PurchasingAgent extends Agent
             InvoiceLookup::class,
             RecentInvoices::class,
             PurchasesSummary::class,
-            SupplierBalance::class,
+            // `PartyInfo` بدل `SupplierBalance` — نفس الرصيد وزيادة
+            // التليفون والبلد والعملة وآخر فاتورة وآخر دفعة
+            PartyInfo::class,
             TopPayables::class,
+            RecentReturns::class,
         ];
     }
 

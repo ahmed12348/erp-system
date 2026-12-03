@@ -8,6 +8,7 @@ use App\Ai\Agents\GeneralAgent;
 use App\Ai\Agents\InventoryAgent;
 use App\Ai\Agents\PurchasingAgent;
 use App\Ai\Agents\SalesAgent;
+use App\Ai\Agents\TreasuryAgent;
 use App\Models\User;
 use Laravel\Mcp\Server\Tool as McpTool;
 use Prism\Prism\Tool;
@@ -29,6 +30,7 @@ class AgentRegistry
         InventoryAgent::class,
         SalesAgent::class,
         PurchasingAgent::class,
+        TreasuryAgent::class,
         AdminAgent::class,
     ];
 

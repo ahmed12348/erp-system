@@ -35,6 +35,7 @@ class Customer extends Model
         ];
     }
 
+    /** @return BelongsTo<SalesRep, $this> */
     public function salesRep(): BelongsTo
     {
         return $this->belongsTo(SalesRep::class);

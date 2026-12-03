@@ -5,6 +5,7 @@ namespace App\Ai\Agents;
 use App\Enums\ErpRole;
 use App\Mcp\Tools\CompanyOverview;
 use App\Mcp\Tools\LastLogin;
+use App\Mcp\Tools\PartyInfo;
 use App\Mcp\Tools\PurchasesSummary;
 use App\Mcp\Tools\RecentActivity;
 use App\Mcp\Tools\SalesBreakdown;
@@ -49,13 +50,17 @@ class AdminAgent extends Agent
 
             ماتحكمش على حد ولا تقول إن حاجة «مشبوهة» — إنت بتعرض السجل،
             والتقييم على المدير.
+
+            ولو السؤال طلع عن بيانات شغل مش عن مين عملها، سيب السجل واستعمل
+            أداة البيانات نفسها — ولو مش معاك، قول كده.
             TXT;
     }
 
     public function brief(): string
     {
         return 'المتابعة الإدارية — قول التاريخ والوقت زي ما الأداة رجّعتهم، '
-            .'واعرض السجل من غير ما تحكم على حد.';
+            .'واعرض السجل من غير ما تحكم على حد. وسجل النشاط بيقول «مين '
+            .'عمل إيه» بس، مش بديل عن بيانات الشغل.';
     }
 
     public function starters(): array
@@ -79,6 +84,12 @@ class AdminAgent extends Agent
             TopDebtors::class,
             TopPayables::class,
             PurchasesSummary::class,
+            /*
+             * كارت الطرف هنا كمان: «ورقمه؟» بتتسأل ورا أي سؤال، وبدونها
+             * الموديل كان بيروح على `WhoDid` ويرجّع رقم **موظف** —
+             * وده بالظبط اللي حصل على السيرفر.
+             */
+            PartyInfo::class,
         ];
     }
 

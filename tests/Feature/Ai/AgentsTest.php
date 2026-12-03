@@ -91,25 +91,25 @@ class AgentsTest extends TestCase
 
     // ── المجالات والصلاحيات ───────────────────────────────────────
 
-    public function test_an_admin_reaches_all_four_domains(): void
+    public function test_an_admin_reaches_all_five_domains(): void
     {
         $keys = $this->keysFor($this->admin());
 
-        $this->assertSame(['inventory', 'sales', 'purchasing', 'admin'], $keys);
+        $this->assertSame(['inventory', 'sales', 'purchasing', 'treasury', 'admin'], $keys);
     }
 
     public function test_an_accountant_reaches_everything_except_admin(): void
     {
         $keys = $this->keysFor($this->accountant());
 
-        $this->assertSame(['inventory', 'sales', 'purchasing'], $keys);
+        $this->assertSame(['inventory', 'sales', 'purchasing', 'treasury'], $keys);
     }
 
-    public function test_a_sales_user_reaches_only_inventory_and_sales(): void
+    public function test_a_sales_user_reaches_everything_except_purchasing_and_admin(): void
     {
         $keys = $this->keysFor($this->salesUser());
 
-        $this->assertSame(['inventory', 'sales'], $keys);
+        $this->assertSame(['inventory', 'sales', 'treasury'], $keys);
     }
 
     /**
@@ -178,11 +178,12 @@ class AgentsTest extends TestCase
 
         $this->assertCount(6, $starters);
 
-        // أول أربعة: سؤال من كل مجال بالترتيب
+        // أول خمسة: سؤال من كل مجال بالترتيب
         $this->assertSame('إيه الأصناف اللي قربت تخلص؟', $starters[0]);
         $this->assertSame('مبيعات الشهر ده عاملة إيه عن اللي فات؟', $starters[1]);
         $this->assertSame('أطلب إيه الشهر الجاي؟', $starters[2]);
-        $this->assertSame('مين آخر مرة دخل النظام؟', $starters[3]);
+        $this->assertSame('هات آخر عملية دفع', $starters[3]);
+        $this->assertSame('مين آخر مرة دخل النظام؟', $starters[4]);
     }
 
     public function test_a_sales_user_never_sees_an_admin_starter(): void

@@ -69,10 +69,11 @@ class RoutingTest extends TestCase
             $answer = $requests[1];
             $names = array_map(fn ($tool) => $tool->name(), $answer->tools());
 
-            // أدوات المخازن بس — مش الـ 18 كلهم
+            // أدوات المخازن بس — مش كل أدوات النظام
             $this->assertEqualsCanonicalizing([
                 'low-stock-products', 'stock-lookup', 'slow-moving-products',
                 'fast-moving-products', 'forecast-needs',
+                'stock-documents', 'preparation-orders',
             ], $names);
         });
     }
@@ -122,8 +123,8 @@ class RoutingTest extends TestCase
             // القواعد الأساسية لسه موجودة
             $this->assertStringContainsString('عمولة المندوب على المحصّل', $system);
             $this->assertStringContainsString('القاعدة الذهبية', $system);
-            // ومع كده فضل قصير
-            $this->assertLessThan(1900, mb_strlen($system));
+            // ومع كده فضل قصير — نفس السقف اللي في `AskSystemTest`
+            $this->assertLessThan(2400, mb_strlen($system));
         });
     }
 
@@ -146,6 +147,7 @@ class RoutingTest extends TestCase
 
             $this->assertEqualsCanonicalizing([
                 'low-stock-products', 'sales-summary', 'top-debtors',
+                'recent-payments', 'party-info',
                 'invoice-lookup', 'company-overview',
             ], $names);
         });
@@ -266,7 +268,7 @@ class RoutingTest extends TestCase
         $fake->assertRequest(function (array $requests): void {
             $names = array_map(fn ($tool) => $tool->name(), $requests[3]->tools());
 
-            $this->assertContains('trader-balance', $names);
+            $this->assertContains('party-info', $names);
         });
     }
 
@@ -362,7 +364,7 @@ class RoutingTest extends TestCase
             $names = array_map(fn ($tool) => $tool->name(), $requests[1]->tools());
 
             $this->assertEqualsCanonicalizing(
-                ['low-stock-products', 'sales-summary', 'top-debtors', 'invoice-lookup'],
+                ['low-stock-products', 'sales-summary', 'top-debtors', 'invoice-lookup', 'recent-payments', 'party-info'],
                 $names,
             );
 

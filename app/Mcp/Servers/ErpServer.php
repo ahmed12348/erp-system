@@ -4,25 +4,34 @@ namespace App\Mcp\Servers;
 
 use App\Mcp\Tools\BestCustomers;
 use App\Mcp\Tools\CompanyOverview;
+use App\Mcp\Tools\ExpensesSummary;
 use App\Mcp\Tools\FastMovingProducts;
 use App\Mcp\Tools\ForecastNeeds;
 use App\Mcp\Tools\InvoiceLookup;
 use App\Mcp\Tools\LastLogin;
 use App\Mcp\Tools\LowStockProducts;
+use App\Mcp\Tools\PartyInfo;
+use App\Mcp\Tools\PaymentDetails;
+use App\Mcp\Tools\PreparationOrders;
 use App\Mcp\Tools\PurchasesSummary;
 use App\Mcp\Tools\RecentActivity;
 use App\Mcp\Tools\RecentInvoices;
+use App\Mcp\Tools\RecentPayments;
+use App\Mcp\Tools\RecentReturns;
 use App\Mcp\Tools\RepsComparison;
+use App\Mcp\Tools\ReturnDetails;
 use App\Mcp\Tools\SalesBreakdown;
 use App\Mcp\Tools\SalesDecline;
 use App\Mcp\Tools\SalesSummary;
 use App\Mcp\Tools\SlowMovingProducts;
+use App\Mcp\Tools\StockDocuments;
 use App\Mcp\Tools\StockLookup;
 use App\Mcp\Tools\SupplierBalance;
 use App\Mcp\Tools\TopDebtors;
 use App\Mcp\Tools\TopPayables;
 use App\Mcp\Tools\TopProducts;
 use App\Mcp\Tools\TraderBalance;
+use App\Mcp\Tools\TreasurySummary;
 use App\Mcp\Tools\WhoDid;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
@@ -48,6 +57,16 @@ use Laravel\Mcp\Server\Attributes\Version;
 
     أدوات سجل النشاط محكومة بصلاحية المستخدم: المدير بيشوف نشاط أي حد،
     وباقي الأدوار بيشوفوا نشاطهم هما بس.
+
+    **وسجل النشاط بيجاوب على «مين عمل إيه وإمتى» وبس** — مش مصدر بيانات
+    شغل. السطر «فلان أضاف سند رقم 2» ده اسم حدث، مش السند: مافيهوش
+    المبلغ ولا الطرف ولا طريقة الدفع. أي سؤال عن مبالغ أو أطراف أو أصناف
+    أو أرصدة ليه أداة بياناته هو — السندات، الفواتير، المرتجعات، الخزينة،
+    المصروفات، المخزون، وكارت التاجر أو المورد.
+
+    ولما حد يسأل عن «رقمه» بعد سؤال عن فاتورة أو سند، المقصود تليفون
+    **التاجر أو المورد** بتاع المستند — كارت الطرف هو اللي بيرجّعه.
+    أرقام الموظفين حاجة تانية خالص.
     TXT)]
 class ErpServer extends Server
 {
@@ -62,6 +81,8 @@ class ErpServer extends Server
         SlowMovingProducts::class,
         FastMovingProducts::class,
         ForecastNeeds::class,
+        StockDocuments::class,
+        PreparationOrders::class,
 
         // المبيعات
         SalesSummary::class,
@@ -78,9 +99,20 @@ class ErpServer extends Server
         SupplierBalance::class,
         TopPayables::class,
 
-        // الفواتير
+        // الفواتير والمرتجعات
         InvoiceLookup::class,
         RecentInvoices::class,
+        RecentReturns::class,
+        ReturnDetails::class,
+
+        // الخزينة والسندات والمصروفات
+        RecentPayments::class,
+        PaymentDetails::class,
+        TreasurySummary::class,
+        ExpensesSummary::class,
+
+        // كارت الطرف — ده اللي بيرد على «هات رقمه»
+        PartyInfo::class,
 
         // الصورة العامة
         CompanyOverview::class,
