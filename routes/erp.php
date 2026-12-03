@@ -230,6 +230,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
      */
     Route::get('settings/unanswered', [UnansweredQuestionController::class, 'index'])
         ->name('unanswered.index');
+    // «تم التعامل معاه» — بيخبّي المجموعة من قايمة الانتظار ويسيبها في التاريخ
+    Route::post('settings/unanswered/handled', [UnansweredQuestionController::class, 'handle'])
+        ->name('unanswered.handle');
     Route::get('users', [UserController::class, 'index'])->name('users.index');
     Route::post('users', [UserController::class, 'store'])->name('users.store');
     Route::put('users/{user}', [UserController::class, 'update'])->name('users.update');

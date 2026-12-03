@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -28,14 +29,49 @@ class UnansweredQuestion extends Model
         self::CHANNEL_WHATSAPP => 'واتساب',
     ];
 
+    /** الاحتفاظ بسنة — بعدها السجل بيتقلّم */
+    public const RETENTION_MONTHS = 12;
+
     protected $fillable = [
         'user_id', 'channel', 'question', 'fingerprint', 'domains', 'reply',
+        'handled_at', 'handled_by',
     ];
+
+    protected function casts(): array
+    {
+        return ['handled_at' => 'datetime'];
+    }
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * مين علّم المجموعة دي «تم التعامل معاه».
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function handler(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'handled_by');
+    }
+
+    /**
+     * السطور اللي لسه ما اتعاملش معاها — دي اللي الصفحة بتعرضها.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopePending(Builder $query): void
+    {
+        $query->whereNull('handled_at');
+    }
+
+    /** @param  Builder<self>  $query */
+    public function scopeHandled(Builder $query): void
+    {
+        $query->whereNotNull('handled_at');
     }
 
     public function channelLabel(): string

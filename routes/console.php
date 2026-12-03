@@ -57,3 +57,14 @@ Schedule::call(fn () => Artisan::call('queue:work', [
 Schedule::call(fn () => Artisan::call('erp:prune-activity'))
     ->monthlyOn(1, '03:00')
     ->description('تقليم سجل النشاط');
+
+/*
+ * تقليم أسئلة المساعد — أول كل شهر كمان، بعد سجل النشاط بساعة.
+ *
+ * السجل ده بيكتب سطر مع كل سؤال المساعد وقف قدامه، فهو بيكبر بسرعة.
+ * بنحتفظ بسنة: سؤال اتسأل من سنة ومحدش عمل له حاجة مش هيتعمل له حاجة
+ * دلوقتي.
+ */
+Schedule::call(fn () => Artisan::call('erp:prune-unanswered'))
+    ->monthlyOn(1, '04:00')
+    ->description('تقليم أسئلة المساعد');

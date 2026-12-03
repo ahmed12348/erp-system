@@ -134,11 +134,16 @@ class UnansweredQuestionService
      * بيجيب سطور المجموعات اللي طلعت. التفاصيل (الصيغ المختلفة،
      * المجالات، القنوات) بتتجمّع في PHP — أرخص من نداء لكل مجموعة.
      *
+     * `$handled` بيقلب القايمة على «اللي اتعامل معاه» — تاريخ مش
+     * قايمة انتظار. الافتراضي اللي لسه مستني، لأن ده اللي الصفحة
+     * موجودة عشانه.
+     *
      * @return array<int, array<string, mixed>>
      */
-    public function groups(?string $search = null, int $limit = 50): array
+    public function groups(?string $search = null, int $limit = 50, bool $handled = false): array
     {
         $totals = UnansweredQuestion::query()
+            ->when($handled, fn ($query) => $query->handled(), fn ($query) => $query->pending())
             ->when(filled($search), fn ($query) => $query->where(
                 'question', 'like', '%'.trim((string) $search).'%'
             ))
@@ -159,7 +164,8 @@ class UnansweredQuestionService
         }
 
         $rows = UnansweredQuestion::query()
-            ->with('user:id,name')
+            ->with(['user:id,name', 'handler:id,name'])
+            ->when($handled, fn ($query) => $query->handled(), fn ($query) => $query->pending())
             ->whereIn('fingerprint', $totals->pluck('fingerprint'))
             ->latest('created_at')
             ->latest('id')
@@ -204,20 +210,62 @@ class UnansweredQuestionService
                     ->values()
                     ->all(),
                 'lastReply' => $latest->reply,
+                // اتعامل معاه إمتى ومين — بيبان في تبويب «اتعامل معاها»
+                'handledAt' => $latest->handled_at?->toDateTimeString(),
+                'handledBy' => $latest->handler?->name,
             ];
         })->filter()->values()->all();
     }
 
     /**
+     * بيعلّم مجموعة «تم التعامل معاه».
+     *
+     * بالبصمة مش بالسطر: السؤال اللي اتسأل 14 مرة بيتشال مرة واحدة.
+     * والسطور بتفضل في الجدول — بتتخبّى من القايمة بس، فـ«ده اتعمل
+     * إمتى ومين عمله» سؤال ليه إجابة.
+     *
+     * والسؤال اللي يتسأل **تاني** بعد كده بيرجع يبان لوحده: السطر
+     * الجديد `handled_at` بتاعته فاضية. وده المقصود — الأداة اتعملت
+     * والناس لسه بتسأل يبقى فيه حاجة ناقصة.
+     *
+     * بيرجع عدد السطور اللي اتعلّمت.
+     */
+    public function markHandled(string $fingerprint, User $user): int
+    {
+        return UnansweredQuestion::query()
+            ->where('fingerprint', $fingerprint)
+            ->pending()
+            ->update([
+                'handled_at' => now(),
+                'handled_by' => $user->id,
+            ]);
+    }
+
+    /** بيرجّع المجموعة لقايمة الانتظار */
+    public function markPending(string $fingerprint): int
+    {
+        return UnansweredQuestion::query()
+            ->where('fingerprint', $fingerprint)
+            ->handled()
+            ->update([
+                'handled_at' => null,
+                'handled_by' => null,
+            ]);
+    }
+
+    /**
      * إجمالي الأسئلة والمجموعات — السطر اللي فوق الجدول.
      *
-     * @return array{questions: int, groups: int}
+     * `handled` منفصل عشان التبويب يعرض عدّاده من غير ما يتحمّل.
+     *
+     * @return array{questions: int, groups: int, handled: int}
      */
     public function totals(): array
     {
         return [
-            'questions' => UnansweredQuestion::query()->count(),
-            'groups' => UnansweredQuestion::query()->distinct()->count('fingerprint'),
+            'questions' => UnansweredQuestion::query()->pending()->count(),
+            'groups' => UnansweredQuestion::query()->pending()->distinct()->count('fingerprint'),
+            'handled' => UnansweredQuestion::query()->handled()->distinct()->count('fingerprint'),
         ];
     }
 

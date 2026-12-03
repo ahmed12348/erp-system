@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { MessageCircleQuestionMark } from '@lucide/vue';
+import { Check, MessageCircleQuestionMark, Undo2 } from '@lucide/vue';
 import { watchDebounced } from '@vueuse/core';
 import { ref } from 'vue';
 import EmptyState from '@/components/EmptyState.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import SectionCard from '@/components/SectionCard.vue';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { BreadcrumbItem } from '@/types';
 
@@ -29,12 +30,15 @@ type Group = {
     users: string[];
     variants: string[];
     lastReply: string | null;
+    /** اتعامل معاه إمتى ومين — في تبويب التاريخ بس */
+    handledAt: string | null;
+    handledBy: string | null;
 };
 
 const props = defineProps<{
     groups: Group[];
-    totals: { questions: number; groups: number };
-    filters: { search: string | null };
+    totals: { questions: number; groups: number; handled: number };
+    filters: { search: string | null; handled: boolean };
     breadcrumbs: BreadcrumbItem[];
 }>();
 
@@ -46,17 +50,55 @@ defineOptions({
 
 const search = ref(props.filters.search ?? '');
 
+/** فلاتر الصفحة الحالية — البحث والتبويب بيتنقلوا مع بعض */
+function query(overrides: Record<string, string> = {}) {
+    const term = search.value.trim();
+
+    return {
+        ...(term === '' ? {} : { search: term }),
+        ...(props.filters.handled ? { handled: '1' } : {}),
+        ...overrides,
+    };
+}
+
 watchDebounced(
     search,
-    (value) => {
-        router.get(
-            '/settings/unanswered',
-            value.trim() === '' ? {} : { search: value.trim() },
-            { preserveState: true, replace: true, preserveScroll: true },
-        );
+    () => {
+        router.get('/settings/unanswered', query(), {
+            preserveState: true,
+            replace: true,
+            preserveScroll: true,
+        });
     },
     { debounce: 400 },
 );
+
+/** التبويب: قايمة الانتظار، ولا اللي اتعامل معاه */
+function showHandled(handled: boolean) {
+    router.get(
+        '/settings/unanswered',
+        handled ? query({ handled: '1' }) : { ...query(), handled: undefined },
+        { preserveState: true, replace: true, preserveScroll: true },
+    );
+}
+
+/**
+ * «تم التعامل معاه».
+ *
+ * بيخبّي المجموعة من قايمة الانتظار ويسيبها في التاريخ. بالبصمة مش
+ * بالسطر — السؤال اللي اتسأل 14 مرة بيتشال مرة واحدة.
+ *
+ * والسؤال اللي يتسأل **تاني** بعد كده بيرجع يبان لوحده: السطر الجديد
+ * لسه ما اتعاملش معاه. وده المقصود — الأداة اتعملت والناس لسه بتسأل
+ * يبقى فيه حاجة ناقصة.
+ */
+function markHandled(fingerprint: string, undo = false) {
+    router.post(
+        '/settings/unanswered/handled',
+        { fingerprint, undo },
+        { preserveScroll: true },
+    );
+}
 
 /** المجموعة المفتوحة — واحدة في المرة، التفاصيل طويلة */
 const openGroup = ref<string | null>(null);
@@ -114,24 +156,47 @@ function sinceLabel(at: string | null): string {
                 <div
                     class="flex w-full flex-wrap items-center justify-between gap-3"
                 >
-                    <p class="text-sm text-muted-foreground">
-                        <span class="font-medium text-foreground">{{
-                            totals.groups
-                        }}</span>
-                        سؤال مختلف ·
-                        <span class="font-medium text-foreground">{{
-                            totals.questions
-                        }}</span>
-                        مرة اتسألوا
-                    </p>
+                    <!-- تبويبين: قايمة انتظار، وتاريخ -->
+                    <div class="flex items-center gap-1">
+                        <Button
+                            type="button"
+                            size="sm"
+                            :variant="filters.handled ? 'ghost' : 'secondary'"
+                            data-test="unanswered-tab-pending"
+                            @click="showHandled(false)"
+                        >
+                            مستنية ({{ totals.groups }})
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            :variant="filters.handled ? 'secondary' : 'ghost'"
+                            data-test="unanswered-tab-handled"
+                            @click="showHandled(true)"
+                        >
+                            اتعامل معاها ({{ totals.handled }})
+                        </Button>
+                    </div>
 
-                    <Input
-                        v-model="search"
-                        class="w-56"
-                        placeholder="دوّر في الأسئلة…"
-                        aria-label="بحث في الأسئلة"
-                        data-test="unanswered-search"
-                    />
+                    <div class="flex items-center gap-3">
+                        <p
+                            v-if="!filters.handled"
+                            class="text-sm text-muted-foreground"
+                        >
+                            <span class="font-medium text-foreground">{{
+                                totals.questions
+                            }}</span>
+                            مرة اتسألوا
+                        </p>
+
+                        <Input
+                            v-model="search"
+                            class="w-56"
+                            placeholder="دوّر في الأسئلة…"
+                            aria-label="بحث في الأسئلة"
+                            data-test="unanswered-search"
+                        />
+                    </div>
                 </div>
             </template>
 
@@ -155,6 +220,9 @@ function sinceLabel(at: string | null): string {
                             </th>
                             <th class="px-5 py-3 text-start font-medium">
                                 آخر مرة
+                            </th>
+                            <th class="w-40 px-5 py-3 text-start font-medium">
+                                {{ filters.handled ? 'اتعامل معاه' : '' }}
                             </th>
                         </tr>
                     </thead>
@@ -221,6 +289,47 @@ function sinceLabel(at: string | null): string {
                                 >
                                     {{ sinceLabel(group.lastAt) }}
                                 </td>
+                                <!--
+                                    الزرار بيوقف انتشار الضغطة عشان
+                                    السطر ما يفتحش ويتقفل معاه.
+                                -->
+                                <td class="px-5 py-3 align-top" @click.stop>
+                                    <Button
+                                        v-if="!filters.handled"
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        data-test="unanswered-handle"
+                                        @click="markHandled(group.fingerprint)"
+                                    >
+                                        <Check class="size-4" />
+                                        تم التعامل معاه
+                                    </Button>
+                                    <div v-else class="space-y-1">
+                                        <p
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            {{ group.handledBy ?? '—' }}
+                                            ·
+                                            {{ sinceLabel(group.handledAt) }}
+                                        </p>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            data-test="unanswered-undo"
+                                            @click="
+                                                markHandled(
+                                                    group.fingerprint,
+                                                    true,
+                                                )
+                                            "
+                                        >
+                                            <Undo2 class="size-4" />
+                                            رجّعها للقايمة
+                                        </Button>
+                                    </div>
+                                </td>
                             </tr>
 
                             <!-- التفاصيل: الصيغ اللي اتسألت بيها، وآخر رد -->
@@ -228,7 +337,7 @@ function sinceLabel(at: string | null): string {
                                 v-if="openGroup === group.fingerprint"
                                 class="bg-muted/40"
                             >
-                                <td colspan="5" class="px-5 py-4">
+                                <td colspan="6" class="px-5 py-4">
                                     <p
                                         class="text-xs font-medium text-muted-foreground"
                                     >
@@ -277,10 +386,17 @@ function sinceLabel(at: string | null): string {
             />
 
             <EmptyState
+                v-else-if="filters.handled"
+                :icon="MessageCircleQuestionMark"
+                title="لسه مفيش حاجة اتعامل معاها"
+                description="أول ما تعلّم سؤال «تم التعامل معاه» هيبان هنا بتاريخه ومين عمله."
+            />
+
+            <EmptyState
                 v-else
                 :icon="MessageCircleQuestionMark"
-                title="المساعد جاوب على كل حاجة"
-                description="مفيش سؤال وقف قدامه لحد دلوقتي — أول ما يحصل هيبان هنا."
+                title="مفيش حاجة مستنية"
+                description="إما المساعد جاوب على كل حاجة، أو كل اللي وقف قدامه اتعامل معاه."
             />
         </SectionCard>
     </div>

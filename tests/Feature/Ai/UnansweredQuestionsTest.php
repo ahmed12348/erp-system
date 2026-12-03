@@ -7,6 +7,7 @@ use App\Models\UnansweredQuestion;
 use App\Models\User;
 use App\Services\UnansweredQuestionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Prism\Prism\Facades\Prism;
@@ -353,6 +354,180 @@ class UnansweredQuestionsTest extends TestCase
                 ->has('groups', 1)
                 ->where('groups.0.question', 'إيه تقرير المصروفات؟')
             );
+    }
+
+    // ── «تم التعامل معاه» ─────────────────────────────────────────
+
+    /**
+     * التعليم بيخبّي المجموعة من قايمة الانتظار.
+     *
+     * قايمة الانتظار اللي مافيهاش طريقة تشيل اللي خلص منها بتتحوّل
+     * لحيطة بتتجاهل: الأداة بتتعمل، والسؤال بيفضل فوق، وبعد شهر محدش
+     * بيفتح الصفحة.
+     */
+    public function test_marking_a_group_handled_hides_it_from_the_queue(): void
+    {
+        $this->log('إيه تقرير الأرباح؟');
+        $this->log('هاتلي تقرير الأرباح');
+
+        $fingerprint = UnansweredQuestion::query()->value('fingerprint');
+
+        $this->actingAs($this->admin())
+            ->post('/settings/unanswered/handled', ['fingerprint' => $fingerprint])
+            ->assertRedirect();
+
+        $this->actingAs($this->admin())
+            ->get('/settings/unanswered')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('groups', 0)
+                ->where('totals.groups', 0)
+                ->where('totals.handled', 1)
+            );
+    }
+
+    /** والسطور بتفضل في الجدول — التاريخ بيتقرا من التبويب التاني */
+    public function test_a_handled_group_stays_in_the_history(): void
+    {
+        $this->log('إيه تقرير الأرباح؟');
+
+        $admin = $this->admin();
+        $fingerprint = UnansweredQuestion::query()->value('fingerprint');
+
+        $this->actingAs($admin)
+            ->post('/settings/unanswered/handled', ['fingerprint' => $fingerprint])
+            ->assertRedirect();
+
+        $this->assertSame(1, UnansweredQuestion::query()->count());
+
+        $this->actingAs($admin)
+            ->get('/settings/unanswered?handled=1')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('groups', 1)
+                ->where('groups.0.handledBy', $admin->name)
+                ->where('groups.0.handledAt', fn ($at): bool => $at !== null)
+            );
+    }
+
+    /**
+     * السؤال اللي يتسأل تاني بعد المعالجة بيرجع يبان لوحده.
+     *
+     * وده المقصود: الأداة اتعملت والناس لسه بتسأل يبقى فيه حاجة ناقصة.
+     */
+    public function test_asking_again_brings_the_group_back(): void
+    {
+        $this->log('إيه تقرير الأرباح؟');
+
+        $fingerprint = UnansweredQuestion::query()->value('fingerprint');
+
+        $this->actingAs($this->admin())
+            ->post('/settings/unanswered/handled', ['fingerprint' => $fingerprint])
+            ->assertRedirect();
+
+        // اتسأل تاني
+        $this->log('هاتلي تقرير الأرباح');
+
+        $this->actingAs($this->admin())
+            ->get('/settings/unanswered')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('groups', 1)
+                // السطر الجديد بس — القديم لسه متعلّم
+                ->where('groups.0.asked', 1)
+            );
+    }
+
+    public function test_a_handled_group_can_be_sent_back_to_the_queue(): void
+    {
+        $this->log('إيه تقرير الأرباح؟');
+
+        $admin = $this->admin();
+        $fingerprint = UnansweredQuestion::query()->value('fingerprint');
+
+        $this->actingAs($admin)
+            ->post('/settings/unanswered/handled', ['fingerprint' => $fingerprint]);
+
+        $this->actingAs($admin)
+            ->post('/settings/unanswered/handled', [
+                'fingerprint' => $fingerprint,
+                'undo' => true,
+            ])->assertRedirect();
+
+        $this->assertNull(UnansweredQuestion::query()->value('handled_at'));
+    }
+
+    public function test_only_the_admin_can_mark_a_group_handled(): void
+    {
+        $this->log('إيه تقرير الأرباح؟');
+
+        $fingerprint = UnansweredQuestion::query()->value('fingerprint');
+
+        $this->actingAs($this->accountant())
+            ->post('/settings/unanswered/handled', ['fingerprint' => $fingerprint])
+            ->assertForbidden();
+
+        $this->assertNull(UnansweredQuestion::query()->value('handled_at'));
+    }
+
+    // ── التقليم ───────────────────────────────────────────────────
+
+    /**
+     * السجل بيكتب سطر مع كل سؤال المساعد وقف قدامه، فهو بيكبر بسرعة
+     * على نظام شغّال — والاستضافة المشتركة مساحتها محدودة.
+     */
+    public function test_the_prune_command_deletes_questions_older_than_a_year(): void
+    {
+        $this->log('سؤال قديم');
+        $this->log('سؤال جديد');
+
+        UnansweredQuestion::query()
+            ->where('question', 'سؤال قديم')
+            ->update(['created_at' => now()->subMonths(13)]);
+
+        Artisan::call('erp:prune-unanswered');
+
+        $this->assertSame(1, UnansweredQuestion::query()->count());
+        $this->assertSame('سؤال جديد', UnansweredQuestion::query()->value('question'));
+    }
+
+    /** اللي اتعامل معاه بيتقلّم زي اللي ما اتعاملش — ده مش سجل قرارات */
+    public function test_the_prune_takes_handled_questions_too(): void
+    {
+        $this->log('سؤال قديم');
+
+        // `created_at` مش في `fillable` — الكتابة من البيلدر مباشرة
+        UnansweredQuestion::query()->update([
+            'created_at' => now()->subMonths(13),
+            'handled_at' => now()->subMonths(12),
+            'handled_by' => $this->admin()->id,
+        ]);
+
+        Artisan::call('erp:prune-unanswered');
+
+        $this->assertSame(0, UnansweredQuestion::query()->count());
+    }
+
+    public function test_the_prune_keeps_everything_inside_the_window(): void
+    {
+        $this->log('سؤال');
+
+        UnansweredQuestion::query()->update(['created_at' => now()->subMonths(11)]);
+
+        Artisan::call('erp:prune-unanswered');
+
+        $this->assertSame(1, UnansweredQuestion::query()->count());
+    }
+
+    public function test_a_dry_run_deletes_nothing(): void
+    {
+        $this->log('سؤال قديم');
+
+        UnansweredQuestion::query()->update(['created_at' => now()->subMonths(13)]);
+
+        Artisan::call('erp:prune-unanswered', ['--dry-run' => true]);
+
+        $this->assertSame(1, UnansweredQuestion::query()->count());
     }
 
     /** الصفحة فيها أسئلة الناس بنصّها — المدير لوحده */
