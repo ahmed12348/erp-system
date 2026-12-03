@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { AlertTriangle, Plus, ReceiptText, Trash2 } from '@lucide/vue';
-import { computed, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import EmptyState from '@/components/EmptyState.vue';
 import InputError from '@/components/InputError.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import PriceHintRow from '@/components/PriceHintRow.vue';
 import ScanInvoiceDialog from '@/components/ScanInvoiceDialog.vue';
 import SectionCard from '@/components/SectionCard.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { usePriceHints } from '@/composables/usePriceHints';
 import {
     belowCostConfirmation,
     usePriceWarnings,
@@ -158,12 +160,26 @@ function availableFor(productId: number | ''): number | null {
     return product.stock[String(form.warehouse_id)] ?? 0;
 }
 
+/**
+ * «آخر سعر» — بيتجاب وقت اختيار الصنف، سطرين تحت الخانة.
+ *
+ * النداء بيحصل لما الصنف يتغيّر ولما التاجر يتغيّر، لأن الرقم اللي
+ * بيهم («بعتله ده بكام؟») بيعتمد على الاتنين.
+ */
+const priceHints = usePriceHints('sale');
+
+function loadHints(line: Line) {
+    priceHints.load(line.product_id, form.customer_id);
+}
+
 function onProductChange(line: Line) {
     const product = productsById.value.get(Number(line.product_id));
 
     if (product) {
         line.unit_price = priceFor(product);
     }
+
+    loadHints(line);
 }
 
 // تغيير التاجر بيعيد تسعير كل السطور حسب شريحته
@@ -174,8 +190,13 @@ watch(selectedCustomer, () => {
         if (product) {
             line.unit_price = priceFor(product);
         }
+
+        loadHints(line);
     });
 });
+
+// الفورم اللي جاي من طلب تحضير بييجي بسطوره جاهزة — التلميح يبان معاها
+onMounted(() => form.items.forEach(loadHints));
 
 function addLine() {
     form.items.push({
@@ -569,6 +590,19 @@ const SELECT_CLASS =
                                     >
                                         {{ priceWarnings.get(index)!.message }}
                                     </p>
+
+                                    <!-- آخر سعر — الضغط بيملا الخانة -->
+                                    <PriceHintRow
+                                        :hints="
+                                            priceHints.hintsFor(
+                                                line.product_id,
+                                                form.customer_id,
+                                            )
+                                        "
+                                        kind="sale"
+                                        :has-party="form.customer_id !== ''"
+                                        @pick="line.unit_price = $event"
+                                    />
                                 </td>
                                 <td class="px-3 py-2">
                                     <Input

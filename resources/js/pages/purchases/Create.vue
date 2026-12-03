@@ -5,6 +5,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import EmptyState from '@/components/EmptyState.vue';
 import InputError from '@/components/InputError.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import PriceHintRow from '@/components/PriceHintRow.vue';
 import ScanInvoiceDialog from '@/components/ScanInvoiceDialog.vue';
 import SectionCard from '@/components/SectionCard.vue';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useAbilities } from '@/composables/useAbilities';
+import { usePriceHints } from '@/composables/usePriceHints';
 import { formatMoney, formatNumber } from '@/lib/format';
 import type { BreadcrumbItem } from '@/types';
 
@@ -131,6 +133,24 @@ watch(
 
 const productsById = computed(
     () => new Map(props.products.map((p) => [p.id, p])),
+);
+
+/**
+ * «آخر شراء» — بيتجاب وقت اختيار الصنف، سطرين تحت الخانة.
+ *
+ * السعر بيرجع **بعملة الفاتورة الأصلية** مش بالجنيه: خانة السعر هنا
+ * بعملة المورد، والرقم اللي بيتحط فيها لازم يكون بنفس العملة.
+ */
+const priceHints = usePriceHints('purchase');
+
+function loadHints(line: Line) {
+    priceHints.load(line.product_id, form.supplier_id);
+}
+
+// الصنف أو المورد اتغيّر — التلميح بيعتمد على الاتنين
+watch(
+    () => form.supplier_id,
+    () => form.items.forEach(loadHints),
 );
 
 function addLine() {
@@ -469,6 +489,7 @@ const SELECT_CLASS =
                                             v-model="line.product_id"
                                             :class="SELECT_CLASS"
                                             :data-test="`pline-product-${index}`"
+                                            @change="loadHints(line)"
                                         >
                                             <option value="" disabled>
                                                 اختر الصنف
@@ -530,6 +551,19 @@ const SELECT_CLASS =
                                         dir="ltr"
                                         class="text-start"
                                         :data-test="`pline-price-${index}`"
+                                    />
+
+                                    <!-- آخر شراء — الضغط بيملا الخانة -->
+                                    <PriceHintRow
+                                        :hints="
+                                            priceHints.hintsFor(
+                                                line.product_id,
+                                                form.supplier_id,
+                                            )
+                                        "
+                                        kind="purchase"
+                                        :has-party="form.supplier_id !== ''"
+                                        @pick="line.unit_price = $event"
                                     />
                                 </td>
                                 <td

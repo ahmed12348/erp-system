@@ -15,6 +15,7 @@ use App\Http\Controllers\Erp\ExportController;
 use App\Http\Controllers\Erp\InventoryController;
 use App\Http\Controllers\Erp\NotificationController;
 use App\Http\Controllers\Erp\PreparationOrderController;
+use App\Http\Controllers\Erp\PriceHintController;
 use App\Http\Controllers\Erp\ProductAliasController;
 use App\Http\Controllers\Erp\ProductController;
 use App\Http\Controllers\Erp\PurchaseInvoiceController;
@@ -156,6 +157,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // المخزون
     Route::get('inventory', [InventoryController::class, 'index'])->name('inventory.index');
     Route::get('inventory/{product}', [InventoryController::class, 'show'])->name('inventory.show');
+
+    /*
+     * «آخر سعر» على سطر الفاتورة — آخر سعر مع الطرف ده وآخر سعر مع
+     * أي حد. نداء JSON صغير بيتعمل وقت اختيار الصنف بدل ما مصفوفة
+     * بكل الأسعار تتبعت مع الصفحة.
+     */
+    Route::get('products/{product}/price-hints', PriceHintController::class)
+        ->name('products.price-hints');
 
     // الأسماء البديلة للصنف — اللي النظام بيتعلّمها من الفواتير الممسوحة
     Route::post('products/{product}/aliases', [ProductAliasController::class, 'store'])->name('products.aliases.store');
