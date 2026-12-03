@@ -50,12 +50,12 @@ class StockDocumentTest extends TestCase
 
         $this->product = Product::create([
             'sku' => 'KB-25', 'name' => 'كبولي مجوز', 'category_id' => $this->category->id,
-            'unit' => 'جوز', 'purchase_price' => 100, 'sale_price' => 150, 'min_stock' => 0,
+            'unit' => 'جوز', 'purchase_price' => 100, 'average_cost' => 100, 'sale_price' => 150, 'min_stock' => 0,
         ]);
 
         $this->other = Product::create([
             'sku' => 'FR-01', 'name' => 'الفاروق فضي', 'unit' => 'قطعة',
-            'purchase_price' => 50, 'sale_price' => 80, 'min_stock' => 0,
+            'purchase_price' => 50, 'average_cost' => 50, 'sale_price' => 80, 'min_stock' => 0,
         ]);
 
         $this->receive($this->product, 1000);
@@ -119,7 +119,7 @@ class StockDocumentTest extends TestCase
         $adjustment = StockAdjustment::sole();
 
         // التكلفة الحالية اتغيّرت بعد الكتابة
-        $this->product->update(['purchase_price' => 999]);
+        $this->product->update(['purchase_price' => 999, 'average_cost' => 999]);
 
         $this->approve($adjustment);
 
@@ -131,8 +131,8 @@ class StockDocumentTest extends TestCase
         $this->assertSame(775.0, $adjustment->fresh()->load('items')->value());
     }
 
-    /** من غير تكلفة، بتتاخد تكلفة الصنف الحالية */
-    public function test_the_cost_defaults_to_the_products_cost(): void
+    /** من غير تكلفة، بيتاخد متوسط تكلفة الصنف المرجّح — مش آخر سعر شراء */
+    public function test_the_cost_defaults_to_the_products_average_cost(): void
     {
         $this->createAdjustment(StockAdjustment::TYPE_ADDITION, 10)->assertRedirect();
 
@@ -383,7 +383,7 @@ class StockDocumentTest extends TestCase
     {
         $fresh = Product::create([
             'sku' => 'NEW-1', 'name' => 'صنف من غير رصيد', 'unit' => 'قطعة',
-            'purchase_price' => 10, 'sale_price' => 15, 'min_stock' => 0,
+            'purchase_price' => 10, 'average_cost' => 10, 'sale_price' => 15, 'min_stock' => 0,
         ]);
 
         $this->openCount()->assertRedirect();

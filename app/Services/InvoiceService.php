@@ -25,7 +25,10 @@ class InvoiceService
 {
     public const VAT_RATE = 0.14;
 
-    public function __construct(private readonly InventoryService $inventory) {}
+    public function __construct(
+        private readonly InventoryService $inventory,
+        private readonly CostingService $costing,
+    ) {}
 
     /**
      * فاتورة بيع بالجنيه المصري.
@@ -91,14 +94,22 @@ class InvoiceService
                     'total' => $line['total'],
                 ]);
 
-                // البيع بيطلّع بضاعة — الكمية سالبة
+                /*
+                 * البيع بيطلّع بضاعة — الكمية سالبة، والتكلفة `null`
+                 * يعني «بالمتوسط المرجّح الحالي».
+                 *
+                 * قبل كده كانت `purchase_price` يعني آخر سعر شراء،
+                 * فشحنة غالية واحدة كانت بتخلّي كل البيع بعدها يبان
+                 * خسران في تقرير الأرباح — والبضاعة اللي اتباعت
+                 * معظمها من الشحنة الرخيصة.
+                 */
                 $this->recordMovement(
                     $invoice,
                     $line['product'],
                     $warehouseId,
                     StockMovement::TYPE_OUT,
                     -$line['quantity'],
-                    (float) $line['product']->purchase_price,
+                    null,
                     'صرف بفاتورة مبيعات '.$invoice->number,
                 );
             }
@@ -295,9 +306,10 @@ class InvoiceService
         }
     }
 
+    /** `$unitCost` فاضية = بالمتوسط المرجّح وقت الحركة */
     private function recordMovement(Invoice $invoice, Product $product, int $warehouseId, string $type, float $quantity, ?float $unitCost, string $notes): void
     {
-        StockMovement::create([
+        $this->costing->record([
             'product_id' => $product->id,
             'warehouse_id' => $warehouseId,
             'type' => $type,

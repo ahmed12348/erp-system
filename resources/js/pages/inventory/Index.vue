@@ -65,7 +65,7 @@ watchDebounced(() => filters.search, apply, { debounce: 350 });
     <div class="flex flex-1 flex-col gap-5 p-4 md:p-6">
         <PageHeader
             title="المخزون"
-            description="أرصدة الأصناف في كل مخزن وقيمتها بالتكلفة"
+            description="أرصدة الأصناف في كل مخزن وقيمتها بمتوسط التكلفة المرجّح"
         />
 
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -89,7 +89,7 @@ watchDebounced(() => filters.search, apply, { debounce: 350 });
                 class="rounded-xl border border-border bg-card p-5 shadow-soft"
             >
                 <p class="text-sm text-muted-foreground">
-                    قيمة المخزون بالتكلفة
+                    قيمة المخزون بمتوسط التكلفة
                 </p>
                 <p
                     class="mt-2 text-xl font-bold tabular-nums"

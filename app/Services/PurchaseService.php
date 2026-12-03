@@ -21,10 +21,16 @@ use Illuminate\Validation\ValidationException;
  *    والمصاريف بتتوزّع بالتناسب مع قيمة كل بند مش بالتساوي على البنود.
  *  - stock_movements.unit_cost دايماً بالجنيه، و products.purchase_price
  *    بيتحدّث بآخر تكلفة واصلة.
+ *  - و`products.average_cost` بيتمزج بالتكلفة الواصلة دي عن طريق
+ *    `CostingService` — التكلفتين مختلفتين عن بعض عن قصد: الأولى
+ *    «الشحنة دي كلّفت كام»، والتانية «البضاعة اللي على الرف كلّفت كام».
  */
 class PurchaseService
 {
-    public function __construct(private readonly InvoiceService $invoices) {}
+    public function __construct(
+        private readonly InvoiceService $invoices,
+        private readonly CostingService $costing,
+    ) {}
 
     /**
      * @param  array{supplier_id: int, warehouse_id: int, date: string, currency: string, exchange_rate: float, shipping_cost?: float, customs_cost?: float, clearance_cost?: float, discount?: float, notes?: ?string, items: list<array{product_id: int, quantity: float, unit_price: float}>}  $data
@@ -107,9 +113,14 @@ class PurchaseService
                     2,
                 );
 
+                /*
+                 * الحركة بتعدّي من `CostingService`، فهي اللي بتمزج
+                 * التكلفة الواصلة دي في متوسط الصنف وبتكتب المتوسط
+                 * بعدها على الحركة نفسها.
+                 */
                 $this->recordMovement($invoice, $line['product'], $warehouseId, $line['quantity'], $unitCost);
 
-                // آخر تكلفة شراء للصنف
+                // آخر تكلفة شراء — بتبان في شاشة الصنف جنب المتوسط
                 $line['product']->forceFill(['purchase_price' => $unitCost])->save();
             }
 
@@ -188,7 +199,7 @@ class PurchaseService
 
     private function recordMovement(Invoice $invoice, Product $product, int $warehouseId, float $quantity, float $unitCost): void
     {
-        StockMovement::create([
+        $this->costing->record([
             'product_id' => $product->id,
             'warehouse_id' => $warehouseId,
             'type' => StockMovement::TYPE_IN,

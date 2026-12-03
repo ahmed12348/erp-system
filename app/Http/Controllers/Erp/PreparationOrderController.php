@@ -239,9 +239,12 @@ class PreparationOrderController extends Controller
     /**
      * كتالوج الأصناف بالمتاح لكل مخزن — **من غير أسعار**.
      *
-     * الكتالوج مشترك مع فاتورة البيع وفيه ٣ أعمدة أسعار. ده بالظبط
-     * إزاي سعر بيوصل لشاشة المخزن من غير ما حد ياخد باله — فبنشيلها
-     * هنا، مش بنعتمد على إن الواجهة مش هتعرضها.
+     * الكتالوج مشترك مع فاتورة البيع وفيه أعمدة أسعار وتكلفة. ده
+     * بالظبط إزاي سعر بيوصل لشاشة المخزن من غير ما حد ياخد باله —
+     * فبنشيلها هنا، مش بنعتمد على إن الواجهة مش هتعرضها.
+     *
+     * والتكلفة أخطر من السعر: `averageCost` بيقول للي في المخزن إحنا
+     * بنشتري بكام، وده مش شغله.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -249,7 +252,7 @@ class PreparationOrderController extends Controller
     {
         return $this->inventory->catalogueWithStock()
             ->map(fn (array $product): array => collect($product)
-                ->except(['salePrice', 'wholesalePrice', 'purchasePrice'])
+                ->except(['salePrice', 'wholesalePrice', 'purchasePrice', 'averageCost'])
                 ->all())
             ->all();
     }

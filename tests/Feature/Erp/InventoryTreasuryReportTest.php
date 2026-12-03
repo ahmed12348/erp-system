@@ -42,7 +42,7 @@ class InventoryTreasuryReportTest extends TestCase
     public function test_stock_is_reported_per_warehouse_and_in_total(): void
     {
         $product = Product::create([
-            'sku' => 'A-1', 'name' => 'صنف', 'purchase_price' => 100,
+            'sku' => 'A-1', 'name' => 'صنف', 'purchase_price' => 100, 'average_cost' => 100,
             'sale_price' => 150, 'min_stock' => 0,
         ]);
 
@@ -60,8 +60,8 @@ class InventoryTreasuryReportTest extends TestCase
 
     public function test_the_low_stock_filter_only_returns_products_under_their_minimum(): void
     {
-        $low = Product::create(['sku' => 'L-1', 'name' => 'ناقص', 'purchase_price' => 10, 'sale_price' => 15, 'min_stock' => 50]);
-        $fine = Product::create(['sku' => 'F-1', 'name' => 'كويس', 'purchase_price' => 10, 'sale_price' => 15, 'min_stock' => 5]);
+        $low = Product::create(['sku' => 'L-1', 'name' => 'ناقص', 'purchase_price' => 10, 'average_cost' => 10, 'sale_price' => 15, 'min_stock' => 50]);
+        $fine = Product::create(['sku' => 'F-1', 'name' => 'كويس', 'purchase_price' => 10, 'average_cost' => 10, 'sale_price' => 15, 'min_stock' => 5]);
 
         $this->move($low, $this->main, 10);
         $this->move($fine, $this->main, 80);
@@ -74,7 +74,7 @@ class InventoryTreasuryReportTest extends TestCase
 
     public function test_the_movement_history_carries_a_running_balance(): void
     {
-        $product = Product::create(['sku' => 'M-1', 'name' => 'حركة', 'purchase_price' => 10, 'sale_price' => 15, 'min_stock' => 0]);
+        $product = Product::create(['sku' => 'M-1', 'name' => 'حركة', 'purchase_price' => 10, 'average_cost' => 10, 'sale_price' => 15, 'min_stock' => 0]);
 
         $this->move($product, $this->main, 100, Carbon::today()->subDays(3));
         $this->move($product, $this->main, -30, Carbon::today()->subDays(2));
@@ -90,7 +90,7 @@ class InventoryTreasuryReportTest extends TestCase
 
     public function test_movement_history_can_be_scoped_to_one_warehouse(): void
     {
-        $product = Product::create(['sku' => 'W-1', 'name' => 'مخزنين', 'purchase_price' => 10, 'sale_price' => 15, 'min_stock' => 0]);
+        $product = Product::create(['sku' => 'W-1', 'name' => 'مخزنين', 'purchase_price' => 10, 'average_cost' => 10, 'sale_price' => 15, 'min_stock' => 0]);
 
         $this->move($product, $this->main, 40);
         $this->move($product, $this->alt, 60);
@@ -187,7 +187,7 @@ class InventoryTreasuryReportTest extends TestCase
     public function test_profit_per_product_subtracts_cost(): void
     {
         $customer = Customer::create(['name' => 'تاجر', 'city' => 'القاهرة']);
-        $product = Product::create(['sku' => 'P-9', 'name' => 'صنف', 'purchase_price' => 60, 'sale_price' => 100, 'min_stock' => 0]);
+        $product = Product::create(['sku' => 'P-9', 'name' => 'صنف', 'purchase_price' => 60, 'average_cost' => 60, 'sale_price' => 100, 'min_stock' => 0]);
 
         $invoice = $this->sale($customer, 1_000, Carbon::today());
         $invoice->items()->create([
@@ -208,7 +208,7 @@ class InventoryTreasuryReportTest extends TestCase
 
     public function test_inventory_valuation_prices_at_cost_and_retail(): void
     {
-        $product = Product::create(['sku' => 'V-1', 'name' => 'صنف', 'purchase_price' => 100, 'sale_price' => 150, 'min_stock' => 0]);
+        $product = Product::create(['sku' => 'V-1', 'name' => 'صنف', 'purchase_price' => 100, 'average_cost' => 100, 'sale_price' => 150, 'min_stock' => 0]);
         $this->move($product, $this->main, 10);
 
         $valuation = app(ReportService::class)->inventoryValuation();
@@ -243,7 +243,7 @@ class InventoryTreasuryReportTest extends TestCase
 
     public function test_the_inventory_screens_render(): void
     {
-        $product = Product::create(['sku' => 'S-1', 'name' => 'صنف', 'purchase_price' => 10, 'sale_price' => 15, 'min_stock' => 0]);
+        $product = Product::create(['sku' => 'S-1', 'name' => 'صنف', 'purchase_price' => 10, 'average_cost' => 10, 'sale_price' => 15, 'min_stock' => 0]);
         $this->move($product, $this->main, 5);
 
         $this->actingAs($this->user)->get('/inventory')

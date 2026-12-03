@@ -68,12 +68,12 @@ class AgentsTest extends TestCase
 
         $this->fast = Product::create([
             'sku' => 'FA-1', 'name' => 'صنف سريع', 'category_id' => $category->id,
-            'unit' => 'كرتونة', 'purchase_price' => 100, 'sale_price' => 150, 'min_stock' => 5,
+            'unit' => 'كرتونة', 'purchase_price' => 100, 'average_cost' => 100, 'sale_price' => 150, 'min_stock' => 5,
         ]);
 
         $this->slow = Product::create([
             'sku' => 'SL-1', 'name' => 'صنف راكد', 'category_id' => $category->id,
-            'unit' => 'كرتونة', 'purchase_price' => 200, 'sale_price' => 300, 'min_stock' => 2,
+            'unit' => 'كرتونة', 'purchase_price' => 200, 'average_cost' => 200, 'sale_price' => 300, 'min_stock' => 2,
         ]);
 
         // رصيد للاتنين

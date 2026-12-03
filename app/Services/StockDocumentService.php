@@ -23,10 +23,15 @@ use Illuminate\Validation\ValidationException;
  *
  * التقييم بالتكلفة: كل بند بيتجمّد عليه `unit_cost` وقت الكتابة، فحركة
  * المخزون والتقييم بيقروا نفس الرقم مهما تغيّرت تكلفة الصنف بعد كده.
+ * والافتراضي هو **المتوسط المرجّح** مش آخر سعر شراء — تفاصيل ليه في
+ * `CostingService`.
  */
 class StockDocumentService
 {
-    public function __construct(private readonly InventoryService $inventory) {}
+    public function __construct(
+        private readonly InventoryService $inventory,
+        private readonly CostingService $costing,
+    ) {}
 
     // ── أذون الإضافة والخصم ───────────────────────────────────────
 
@@ -94,7 +99,14 @@ class StockDocumentService
                     ? (float) $item->quantity
                     : -(float) $item->quantity;
 
-                StockMovement::create([
+                /*
+                 * الإذن بيعدّي من `CostingService` زي أي حركة:
+                 * إذن الإضافة بيمزج تكلفته في المتوسط (بضاعة لقيناها
+                 * على الرف ليها تكلفة)، وإذن الخصم بيطلّع بالمتوسط
+                 * نفسه فمابيحركهوش — الجرد مش المفروض يغيّر تقييم
+                 * البضاعة اللي فاضلة.
+                 */
+                $this->costing->record([
                     'product_id' => $item->product_id,
                     'warehouse_id' => $adjustment->warehouse_id,
                     'type' => StockMovement::TYPE_ADJUST,
@@ -236,7 +248,8 @@ class StockDocumentService
                 $line = [
                     'product_id' => $item->product_id,
                     'quantity' => abs($difference),
-                    'unit_cost' => (float) ($item->product?->purchase_price ?? 0),
+                    // فرق الجرد بيتقيّم بالمتوسط المرجّح مش بآخر سعر شراء
+                    'unit_cost' => (float) ($item->product?->average_cost ?? 0),
                 ];
 
                 if ($difference > 0) {
@@ -395,10 +408,16 @@ class StockDocumentService
                 ]);
             }
 
-            // التكلفة الحالية هي الافتراضي، والمستخدم يقدر يعدّلها
+            /*
+             * المتوسط المرجّح هو الافتراضي، والمستخدم يقدر يعدّله.
+             *
+             * ومهم إنه المتوسط مش آخر سعر شراء: إذن الخصم بيطلّع
+             * بضاعة بالتكلفة دي، ولو طلّعها بسعر آخر شحنة كان هيزحزح
+             * متوسط اللي فاضل من غير ما يكون فيه بيع ولا شرا.
+             */
             $cost = isset($item['unit_cost']) && $item['unit_cost'] !== null && $item['unit_cost'] !== ''
                 ? round((float) $item['unit_cost'], 2)
-                : (float) $product->purchase_price;
+                : (float) $product->average_cost;
 
             if (isset($lines[$product->id])) {
                 $lines[$product->id]['quantity'] += $quantity;

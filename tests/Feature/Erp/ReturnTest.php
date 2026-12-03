@@ -67,7 +67,7 @@ class ReturnTest extends TestCase
 
         $this->product = Product::create([
             'sku' => 'KB-25', 'name' => 'كبولي مجوز', 'category_id' => $category->id,
-            'unit' => 'جوز', 'purchase_price' => 100, 'sale_price' => 150, 'min_stock' => 0,
+            'unit' => 'جوز', 'purchase_price' => 100, 'average_cost' => 100, 'sale_price' => 150, 'min_stock' => 0,
         ]);
 
         StockMovement::create([
@@ -106,8 +106,8 @@ class ReturnTest extends TestCase
      */
     public function test_the_return_uses_the_cost_from_the_original_invoice(): void
     {
-        // التكلفة اتغيّرت بعد البيع
-        $this->product->update(['purchase_price' => 180]);
+        // التكلفة اتغيّرت بعد البيع — شحنة جديدة أغلى
+        $this->product->update(['purchase_price' => 180, 'average_cost' => 180]);
 
         $this->postReturn($this->sale, [
             ['product_id' => $this->product->id, 'quantity' => 4],
@@ -174,7 +174,7 @@ class ReturnTest extends TestCase
     {
         $other = Product::create([
             'sku' => 'FR-01', 'name' => 'الفاروق فضي', 'unit' => 'قطعة',
-            'purchase_price' => 50, 'sale_price' => 80, 'min_stock' => 0,
+            'purchase_price' => 50, 'average_cost' => 50, 'sale_price' => 80, 'min_stock' => 0,
         ]);
 
         $this->postReturn($this->sale, [

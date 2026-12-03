@@ -172,6 +172,10 @@ class ReportService
     /**
      * مبيعات وأرباح كل صنف — الربح = قيمة البيع ناقص (الكمية × تكلفة الصنف).
      *
+     * التكلفة هي **المتوسط المرجّح** مش آخر سعر شراء. شحنة واحدة غالية
+     * كانت بتقلب تكلفة كل البضاعة اللي على الرف، فالتقرير كان بيقول إن
+     * البيع كله خسران بينما البضاعة اللي اتباعت معظمها من شحنة أرخص.
+     *
      * @return Collection<int, object>
      */
     public function salesByProduct(string $from, string $to, int $limit = 100, ?string $search = null): Collection
@@ -185,11 +189,11 @@ class ReportService
             ->where('invoices.date', '>=', Carbon::parse($from)->toDateString())
             ->where('invoices.date', '<', Carbon::parse($to)->addDay()->toDateString())
             ->tap(fn ($query) => $this->applyNumberSearch($query, $search, 'invoices.number'))
-            ->groupBy('products.id', 'products.sku', 'products.name', 'products.unit', 'products.purchase_price', 'categories.name')
+            ->groupBy('products.id', 'products.sku', 'products.name', 'products.unit', 'products.average_cost', 'categories.name')
             ->selectRaw('products.id, products.sku, products.name, products.unit, categories.name as category,
                 sum(invoice_items.quantity) as quantity,
                 sum(invoice_items.total) as revenue,
-                sum(invoice_items.quantity * products.purchase_price) as cost')
+                sum(invoice_items.quantity * products.average_cost) as cost')
             ->orderByDesc('revenue')
             ->limit($limit)
             ->get()

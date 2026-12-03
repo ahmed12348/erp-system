@@ -68,6 +68,8 @@ class ProductService
             'categoryId' => $product->category_id,
             'category' => $product->category?->name,
             'purchasePrice' => (float) $product->purchase_price,
+            // المتوسط المرجّح — محسوب من الحركات، مابيتكتبش في الفورم
+            'averageCost' => (float) $product->average_cost,
             'salePrice' => (float) $product->sale_price,
             'wholesalePrice' => $product->wholesale_price === null ? null : (float) $product->wholesale_price,
             'minStock' => (float) $product->min_stock,
@@ -133,13 +135,15 @@ class ProductService
         return Product::query()
             ->active()
             ->orderBy('name')
-            ->get(['id', 'sku', 'name', 'unit', 'purchase_price'])
+            ->get(['id', 'sku', 'name', 'unit', 'purchase_price', 'average_cost'])
             ->map(fn (Product $product) => [
                 'id' => $product->id,
                 'sku' => $product->sku,
                 'name' => $product->name,
                 'unit' => $product->unit,
+                // آخر تكلفة واصلة — دي اللي فورم الشراء بيقارن بيها
                 'lastCost' => (float) $product->purchase_price,
+                'averageCost' => (float) $product->average_cost,
             ]);
     }
 

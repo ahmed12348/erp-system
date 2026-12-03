@@ -48,12 +48,17 @@ class InventoryService
             ->get();
     }
 
-    /** قيمة المخزون بسعر التكلفة بالجنيه */
+    /**
+     * قيمة المخزون بسعر التكلفة بالجنيه.
+     *
+     * بمتوسط التكلفة المرجّح مش بآخر سعر شراء: شحنة واحدة غالية كانت
+     * بتقلب تقييم كل البضاعة اللي على الرف فوق في يوم واحد.
+     */
     public function inventoryValue(): float
     {
         return (float) DB::table('stock_movements')
             ->join('products', 'products.id', '=', 'stock_movements.product_id')
-            ->sum(DB::raw('stock_movements.quantity * products.purchase_price'));
+            ->sum(DB::raw('stock_movements.quantity * products.average_cost'));
     }
 
     /** إجمالي عدد الوحدات في كل المخازن */
@@ -161,6 +166,12 @@ class InventoryService
                 'salePrice' => (float) $product->sale_price,
                 'wholesalePrice' => $product->wholesale_price ? (float) $product->wholesale_price : null,
                 'purchasePrice' => (float) $product->purchase_price,
+                /*
+                 * المتوسط المرجّح — الواجهة بتحذّر بيه لما السعر ينزل
+                 * تحت التكلفة. مش `purchasePrice`: دي آخر شحنة، وهي
+                 * ممكن تكون أغلى أو أرخص بكتير من اللي على الرف.
+                 */
+                'averageCost' => (float) $product->average_cost,
                 'minStock' => (float) $product->min_stock,
                 // المتاح مفهرس بالمخزن عشان الواجهة تعرفه فوراً من غير نداء
                 'stock' => $balances->get($product->id, collect())
@@ -229,13 +240,15 @@ class InventoryService
                     'unit' => $product->unit,
                     'category' => $product->category?->name,
                     'minStock' => (float) $product->min_stock,
-                    'cost' => (float) $product->purchase_price,
+                    // التقييم بالمتوسط المرجّح — `lastCost` للمقارنة بس
+                    'cost' => (float) $product->average_cost,
+                    'lastCost' => (float) $product->purchase_price,
                     'salePrice' => (float) $product->sale_price,
                     'total' => $total,
                     // المحجوز بطلبات التحضير، والمتاح للبيع بعده
                     'reserved' => $held,
                     'available' => round(max($total - $held, 0), 3),
-                    'value' => round($total * (float) $product->purchase_price, 2),
+                    'value' => round($total * (float) $product->average_cost, 2),
                     'isLow' => $total < (float) $product->min_stock,
                     'warehouses' => $perWarehouse,
                     'lastMove' => $rows->max('last_move'),
@@ -255,9 +268,9 @@ class InventoryService
     }
 
     /**
-     * سجل حركة صنف — وارد ومنصرف مع رصيد جاري.
+     * سجل حركة صنف — وارد ومنصرف مع رصيد جاري ومتوسط التكلفة بعد كل حركة.
      *
-     * @return array{product: array<string, mixed>, rows: list<array<string, mixed>>}
+     * @return array{product: array<string, mixed>, rows: list<array<string, mixed>>, costHistory: list<array<string, mixed>>}
      */
     public function movementHistory(Product $product, ?int $warehouseId = null): array
     {
@@ -281,6 +294,10 @@ class InventoryService
                 'warehouse' => $movement->warehouse?->name,
                 'quantity' => (float) $movement->quantity,
                 'unitCost' => $movement->unit_cost ? (float) $movement->unit_cost : null,
+                // المتوسط المرجّح بعد الحركة دي — ده اللي بيخلّي التاريخ يتراجع
+                'averageCostAfter' => $movement->average_cost_after !== null
+                    ? (float) $movement->average_cost_after
+                    : null,
                 'notes' => $movement->notes,
                 'balance' => round($balance, 3),
                 // الفاتورة والمرتجع وإذن الإضافة/الخصم — كلهم بيفتحوا من هنا
@@ -296,11 +313,70 @@ class InventoryService
                 'name' => $product->name,
                 'unit' => $product->unit,
                 'minStock' => (float) $product->min_stock,
-                'cost' => (float) $product->purchase_price,
+                /*
+                 * التكلفتين مع بعض عن قصد — كل واحدة بتجاوب على سؤال
+                 * مختلف. `averageCost` هو تقييم اللي على الرف وبيتحسب
+                 * بيه الربح، و`lastCost` هو «آخر شحنة جت بكام» — وده
+                 * الرقم اللي بيتفاوض بيه على الشحنة الجاية.
+                 */
+                'averageCost' => (float) $product->average_cost,
+                'lastCost' => (float) $product->purchase_price,
                 'balance' => round($balance, 3),
+                'value' => round($balance * (float) $product->average_cost, 2),
             ],
             'rows' => array_reverse($rows),
+            'costHistory' => $this->costHistory($product),
         ];
+    }
+
+    /**
+     * تاريخ متوسط التكلفة — الحركات اللي **غيّرت** المتوسط بس.
+     *
+     * البيع مابيغيّرش المتوسط (بيخرج بيه)، فلو عرضنا كل حركة كان
+     * الجدول هيبقى مية سطر بنفس الرقم. اللي بيهم هنا هو اللحظة اللي
+     * التكلفة اتزحزحت فيها ومين زحزحها.
+     *
+     * بيقرا كل المخازن دايماً: المتوسط واحد للصنف مش لكل مخزن.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function costHistory(Product $product, int $limit = 20): array
+    {
+        $movements = $product->movements()
+            ->whereNotNull('average_cost_after')
+            ->with('reference')
+            ->orderBy('date')
+            ->orderBy('id')
+            ->get();
+
+        $rows = [];
+        $previous = null;
+
+        foreach ($movements as $movement) {
+            $after = (float) $movement->average_cost_after;
+
+            // مفيش تغيير يستاهل سطر — نص قرش فرق تقريب مش حدث
+            if ($previous !== null && abs($after - $previous) < 0.005) {
+                continue;
+            }
+
+            $rows[] = [
+                'id' => $movement->id,
+                'date' => $movement->date->toDateString(),
+                'quantity' => (float) $movement->quantity,
+                'unitCost' => $movement->unit_cost !== null ? (float) $movement->unit_cost : null,
+                'before' => $previous,
+                'after' => round($after, 4),
+                'reference' => $movement->reference?->number ?? null,
+                'link' => $this->movementLink($movement),
+                'notes' => $movement->notes,
+            ];
+
+            $previous = $after;
+        }
+
+        // الأحدث الأول، ومحدودة — التاريخ الكامل في جدول الحركة تحتها
+        return array_slice(array_reverse($rows), 0, $limit);
     }
 
     /**

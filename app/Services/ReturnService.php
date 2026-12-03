@@ -41,6 +41,7 @@ class ReturnService
     public function __construct(
         private readonly InvoiceService $invoices,
         private readonly InventoryService $inventory,
+        private readonly CostingService $costing,
     ) {}
 
     /**
@@ -274,7 +275,17 @@ class ReturnService
              */
             $quantity = $isSaleReturn ? $line['quantity'] : -$line['quantity'];
 
-            StockMovement::create([
+            /*
+             * التكلفة بتاعت الفاتورة الأصلية هي اللي بتتحرّك، والمتوسط
+             * بيتصلّح لوحده من المعادلة في `CostingService`:
+             *
+             *  - مرتجع بيع بيدخّل البضاعة بنفس التكلفة اللي خرجت بيها،
+             *    فالمتوسط بيرجع زي ما كان قبل البيعة.
+             *  - مرتجع شراء بيطلّعها بتكلفة شرائها هي، فاللي فاضل بيرجع
+             *    لتكلفته الحقيقية — اشتريت 100 بـ 10 و100 بـ 15 (المتوسط
+             *    12.5) ورجّعت الغالية، الباقي بيرجع 10 مش بيفضل 12.5.
+             */
+            $this->costing->record([
                 'product_id' => $line['product']->id,
                 'warehouse_id' => $warehouseId,
                 'type' => $isSaleReturn ? StockMovement::TYPE_IN : StockMovement::TYPE_OUT,
@@ -473,6 +484,9 @@ class ReturnService
      * المرتجع لازم يرجّع البضاعة بنفس التكلفة اللي خرجت بيها — لو رجّعناها
      * بتكلفة النهارده، قيمة المخزون بتتغيّر من غير ما يكون فيه بيع ولا
      * شرا، والفرق ده بيظهر في تقييم المخزون كربح أو خسارة وهمية.
+     *
+     * الرقم ده بقى **المتوسط المرجّح وقت الفاتورة** مش آخر سعر شراء،
+     * لأن حركة البيع نفسها بقت بتتكتب بالمتوسط.
      */
     private function costAtOriginal(Product $product, ?Invoice $original): float
     {
@@ -484,7 +498,8 @@ class ReturnService
                 ->value('unit_cost')
             : null;
 
-        return (float) ($cost ?? $product->purchase_price);
+        // مرتجع يتيم مالوش فاتورة نرجع لها — المتوسط الحالي أقرب حاجة
+        return (float) ($cost ?? $product->average_cost);
     }
 
     /** الأطراف المتاحة للمرتجع اليتيم */

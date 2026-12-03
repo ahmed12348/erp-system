@@ -43,13 +43,13 @@ class AnalyticsService
         $rows = DB::table('products')
             ->leftJoinSub($lastSale, 'ls', 'ls.product_id', '=', 'products.id')
             ->where('products.is_active', true)
-            ->selectRaw('products.id, products.sku, products.name, products.unit, products.purchase_price')
+            ->selectRaw('products.id, products.sku, products.name, products.unit, products.average_cost')
             ->selectRaw(self::BALANCE.' as balance')
             ->selectRaw('ls.last_sale')
             // WHERE مش HAVING: SQLite بيرفض HAVING من غير تجميع
             ->whereRaw(self::BALANCE.' > 0')
             ->where(fn ($query) => $query->whereNull('ls.last_sale')->orWhere('ls.last_sale', '<', $since))
-            ->orderByRaw('('.self::BALANCE.' * products.purchase_price) desc')
+            ->orderByRaw('('.self::BALANCE.' * products.average_cost) desc')
             ->limit($limit)
             ->get();
 
@@ -58,7 +58,8 @@ class AnalyticsService
             'name' => $row->name,
             'unit' => $row->unit,
             'balance' => (float) $row->balance,
-            'value' => round((float) $row->balance * (float) $row->purchase_price, 2),
+            // الفلوس المربوطة في الصنف = الرصيد × متوسط تكلفته المرجّح
+            'value' => round((float) $row->balance * (float) $row->average_cost, 2),
             'lastSale' => $row->last_sale,
             'idleDays' => $row->last_sale
                 ? Carbon::parse($row->last_sale)->diffInDays(Carbon::today())

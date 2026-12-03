@@ -103,8 +103,8 @@ class DashboardService
      * مجمل الربح والمصروفات وصافي الربح لفترة.
      *
      * مجمل الربح = قيمة البيع ناقص تكلفة البضاعة المباعة. التكلفة
-     * بتتاخد من `products.purchase_price` زي تقرير الأصناف بالظبط عشان
-     * الرقمين ما يفرقوش.
+     * بتتاخد من `products.average_cost` — المتوسط المرجّح — زي تقرير
+     * الأصناف بالظبط عشان الرقمين ما يفرقوش.
      *
      * @return array<string, float>
      */
@@ -123,7 +123,7 @@ class DashboardService
             ->where('invoices.type', Invoice::TYPE_SALE)
             ->where('invoices.status', Invoice::STATUS_CONFIRMED)
             ->tap(fn ($query) => $this->whereDateBetween($query, $from, $to, 'invoices.date'))
-            ->sum(DB::raw('invoice_items.quantity * products.purchase_price'));
+            ->sum(DB::raw('invoice_items.quantity * products.average_cost'));
 
         $gross = round($revenue - $cost, 2);
         $expenses = app(ExpenseService::class)->totalBetween(

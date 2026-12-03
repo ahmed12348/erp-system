@@ -63,6 +63,8 @@ class TopBarTest extends TestCase
             'sku' => 'T-'.fake()->unique()->numerify('####'),
             'name' => 'صنف اختبار',
             'purchase_price' => $cost,
+            // التقييم بالمتوسط المرجّح — والصنف ده كله جه بتكلفة واحدة
+            'average_cost' => $cost,
             'sale_price' => $cost * 1.3,
             'min_stock' => $minStock,
         ]);

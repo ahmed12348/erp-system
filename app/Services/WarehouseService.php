@@ -19,6 +19,9 @@ class WarehouseService
     /**
      * المخازن مع رصيدها وقيمتها — الأرقام من حركات المخزون مباشرة.
      *
+     * التقييم بمتوسط تكلفة الصنف المرجّح، زي شاشة المخزون والتقارير
+     * بالظبط — الرقم ده بيتقال في أكتر من شاشة، ولازم يبقى واحد.
+     *
      * @return Collection<int, array<string, mixed>>
      */
     public function rows(): Collection
@@ -27,7 +30,7 @@ class WarehouseService
             ->join('products', 'products.id', '=', 'stock_movements.product_id')
             ->selectRaw('stock_movements.warehouse_id,
                 sum(stock_movements.quantity) as units,
-                sum(stock_movements.quantity * products.purchase_price) as value,
+                sum(stock_movements.quantity * products.average_cost) as value,
                 count(distinct stock_movements.product_id) as items')
             ->groupBy('stock_movements.warehouse_id')
             ->get()

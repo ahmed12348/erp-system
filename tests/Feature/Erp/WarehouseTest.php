@@ -120,7 +120,7 @@ class WarehouseTest extends TestCase
             'sku' => 'P-1',
             'name' => 'صنف',
             'unit' => 'قطعة',
-            'purchase_price' => 10,
+            'purchase_price' => 10, 'average_cost' => 10,
             'sale_price' => 20,
             'min_stock' => 0,
         ]);
@@ -149,7 +149,7 @@ class WarehouseTest extends TestCase
             'sku' => 'P-1',
             'name' => 'صنف',
             'unit' => 'قطعة',
-            'purchase_price' => 100,
+            'purchase_price' => 100, 'average_cost' => 100,
             'sale_price' => 150,
             'min_stock' => 0,
         ]);
