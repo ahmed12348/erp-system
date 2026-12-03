@@ -129,6 +129,76 @@ class PurchaseInvoiceTest extends TestCase
         $this->assertSame(0.01, (float) $invoice->customs_cost);
     }
 
+    /**
+     * صفحة الفاتورة بتوضّح المصاريف اتوزّعت إزاي على كل بند.
+     *
+     * «التكلفة الواصلة 1,100» لوحدها مابتقولش للمستخدم إيه اللي جه من
+     * المورد وإيه اللي جه من الشحن والجمارك. التلات أرقام مع بعض هي
+     * اللي بتخلّي التوزيع مفهوم: السعر بالجنيه، نصيب البند، والناتج.
+     */
+    public function test_the_invoice_page_breaks_the_expense_share_out_per_line(): void
+    {
+        $big = $this->product('صنف كبير');
+        $small = $this->product('صنف صغير');
+
+        /*
+         * 750 و250 دولار بسعر صرف 50 → 37,500 و12,500 جنيه، ونسبة 3:1.
+         * مصاريف 4,000 جنيه → 3,000 و1,000.
+         * الكبير: 10 وحدات بـ 3,750 + 300 = 4,050 للوحدة.
+         * الصغير: 10 وحدات بـ 1,250 + 100 = 1,350 للوحدة.
+         */
+        $this->actingAs($this->user)->post('/purchases', $this->payload([
+            ['product_id' => $big->id, 'quantity' => 10, 'unit_price' => 75],
+            ['product_id' => $small->id, 'quantity' => 10, 'unit_price' => 25],
+        ], [
+            'exchange_rate' => 50,
+            'shipping_cost' => 2_500,
+            'customs_cost' => 1_000,
+            'clearance_cost' => 500,
+        ]))->assertRedirect();
+
+        $invoice = Invoice::where('type', Invoice::TYPE_PURCHASE)->firstOrFail();
+
+        $this->actingAs($this->user)
+            ->get("/purchases/{$invoice->id}")
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('invoice.items.0.basePriceEgp', 3_750)
+                ->where('invoice.items.0.expenseShareUnit', 300)
+                ->where('invoice.items.0.expenseShare', 3_000)
+                ->where('invoice.items.0.landedUnitCost', 4_050)
+                ->where('invoice.items.1.basePriceEgp', 1_250)
+                ->where('invoice.items.1.expenseShareUnit', 100)
+                ->where('invoice.items.1.expenseShare', 1_000)
+                ->where('invoice.items.1.landedUnitCost', 1_350)
+                ->etc()
+            );
+    }
+
+    /** ومجموع النصيب على البنود = المصاريف المكتوبة على الفاتورة */
+    public function test_the_shares_shown_add_up_to_the_invoice_expenses(): void
+    {
+        $a = $this->product('أ');
+        $b = $this->product('ب');
+
+        $this->actingAs($this->user)->post('/purchases', $this->payload([
+            ['product_id' => $a->id, 'quantity' => 4, 'unit_price' => 30],
+            ['product_id' => $b->id, 'quantity' => 6, 'unit_price' => 20],
+        ], ['exchange_rate' => 1, 'shipping_cost' => 600]))->assertRedirect();
+
+        $invoice = Invoice::where('type', Invoice::TYPE_PURCHASE)->firstOrFail();
+
+        $this->actingAs($this->user)
+            ->get("/purchases/{$invoice->id}")
+            ->assertOk()
+            ->assertInertia(function (AssertableInertia $page) {
+                $items = $page->toArray()['props']['invoice']['items'];
+                $shared = array_sum(array_column($items, 'expenseShare'));
+
+                $this->assertEqualsWithDelta(600, $shared, 0.05);
+            });
+    }
+
     public function test_the_product_cost_is_updated_to_the_landed_cost(): void
     {
         $product = $this->product(cost: 1);

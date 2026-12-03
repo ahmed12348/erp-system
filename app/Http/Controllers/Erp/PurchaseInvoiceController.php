@@ -150,17 +150,36 @@ class PurchaseInvoiceController extends Controller
                 'phone' => $invoice->supplier->phone,
                 'currency' => $invoice->supplier->currency,
             ] : null,
-            'items' => $invoice->items->map(fn (InvoiceItem $item) => [
-                'id' => $item->id,
-                'sku' => $item->product?->sku,
-                'name' => $item->product?->name,
-                'unit' => $item->product?->unit,
-                'quantity' => (float) $item->quantity,
-                'unitPrice' => (float) $item->unit_price,
-                'total' => (float) $item->total,
+            'items' => $invoice->items->map(function (InvoiceItem $item) use ($costByProduct, $rate) {
                 // التكلفة الواصلة بالجنيه زي ما اتسجّلت في حركة المخزون
-                'landedUnitCost' => (float) ($costByProduct->get($item->product_id)?->unit_cost ?? 0),
-            ]),
+                $landed = (float) ($costByProduct->get($item->product_id)?->unit_cost ?? 0);
+                $quantity = (float) $item->quantity;
+
+                // سعر البند بالجنيه قبل ما المصاريف تتوزّع عليه
+                $base = round((float) $item->unit_price * $rate, 2);
+
+                return [
+                    'id' => $item->id,
+                    'sku' => $item->product?->sku,
+                    'name' => $item->product?->name,
+                    'unit' => $item->product?->unit,
+                    'quantity' => $quantity,
+                    'unitPrice' => (float) $item->unit_price,
+                    'total' => (float) $item->total,
+                    'basePriceEgp' => $base,
+                    'landedUnitCost' => $landed,
+                    /*
+                     * نصيب البند من الشحن والجمارك والتخليص.
+                     *
+                     * الفرق بين السعر بالجنيه والتكلفة الواصلة — وده
+                     * الرقم اللي المستخدم بيدوّر عليه: «المصاريف دي
+                     * زوّدت الكرتونة بكام؟». من غيره هو شايف رقمين
+                     * ومش عارف إيه اللي بينهم.
+                     */
+                    'expenseShareUnit' => round($landed - $base, 2),
+                    'expenseShare' => round(($landed - $base) * $quantity, 2),
+                ];
+            }),
             'payments' => $invoice->payments->map(fn ($payment) => [
                 'id' => $payment->id,
                 'date' => $payment->date->toDateString(),

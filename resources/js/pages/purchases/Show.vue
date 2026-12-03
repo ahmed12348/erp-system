@@ -56,7 +56,14 @@ const props = defineProps<{
             quantity: number;
             unitPrice: number;
             total: number;
+            /** سعر الوحدة بالجنيه قبل توزيع المصاريف */
+            basePriceEgp: number;
+            /** وبعده — دي اللي بتتحسب بيها تكلفة الصنف */
             landedUnitCost: number;
+            /** نصيب الوحدة من الشحن والجمارك والتخليص */
+            expenseShareUnit: number;
+            /** ونصيب البند كله */
+            expenseShare: number;
         }[];
         payments: {
             id: number;
@@ -262,7 +269,7 @@ const METHOD_LABELS: Record<string, string> = {
 
         <SectionCard
             title="بنود الفاتورة"
-            description="التكلفة الواصلة بالجنيه شاملة نصيب البند من مصاريف الاستيراد"
+            description="المصاريف بتتوزّع بالتناسب مع قيمة كل بند — العمودين اللي قبل الأخير بيقولوا البند خد منها كام"
             flush
         >
             <div class="scrollbar-thin overflow-x-auto">
@@ -285,6 +292,12 @@ const METHOD_LABELS: Record<string, string> = {
                             </th>
                             <th class="px-5 py-2.5 text-start font-medium">
                                 الإجمالي
+                            </th>
+                            <th class="px-5 py-2.5 text-start font-medium">
+                                بالجنيه قبل المصاريف
+                            </th>
+                            <th class="px-5 py-2.5 text-start font-medium">
+                                نصيبه من المصاريف
                             </th>
                             <th class="px-5 py-2.5 text-start font-medium">
                                 التكلفة الواصلة للوحدة
@@ -325,9 +338,40 @@ const METHOD_LABELS: Record<string, string> = {
                                 }}
                             </td>
                             <td
-                                class="px-5 py-3 whitespace-nowrap text-chart-1 tabular-nums"
+                                class="px-5 py-3 whitespace-nowrap text-muted-foreground tabular-nums"
                             >
-                                {{ formatMoney(item.landedUnitCost) }}
+                                {{ formatMoney(item.basePriceEgp, 'EGP', 2) }}
+                            </td>
+                            <!--
+                                نصيب البند من المصاريف — ده الرقم اللي
+                                المستخدم بيدوّر عليه: «الشحن والجمارك
+                                زوّدوا الكرتونة بكام؟»
+                            -->
+                            <td
+                                class="px-5 py-3 whitespace-nowrap tabular-nums"
+                                :data-test="`purchase-share-${item.id}`"
+                            >
+                                <span class="text-muted-foreground">
+                                    +{{
+                                        formatMoney(
+                                            item.expenseShareUnit,
+                                            'EGP',
+                                            2,
+                                        )
+                                    }}
+                                </span>
+                                <span
+                                    v-if="item.expenseShare"
+                                    class="block text-xs text-muted-foreground"
+                                >
+                                    إجمالي البند
+                                    {{ formatMoney(item.expenseShare) }}
+                                </span>
+                            </td>
+                            <td
+                                class="px-5 py-3 font-semibold whitespace-nowrap text-chart-1 tabular-nums"
+                            >
+                                {{ formatMoney(item.landedUnitCost, 'EGP', 2) }}
                             </td>
                         </tr>
                     </tbody>
