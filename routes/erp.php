@@ -26,6 +26,7 @@ use App\Http\Controllers\Erp\StockAdjustmentController;
 use App\Http\Controllers\Erp\StockCountController;
 use App\Http\Controllers\Erp\SupplierController;
 use App\Http\Controllers\Erp\TreasuryController;
+use App\Http\Controllers\Erp\UnansweredQuestionController;
 use App\Http\Controllers\Erp\UserController;
 use App\Http\Controllers\Erp\WarehouseController;
 use App\Http\Controllers\Erp\WhatsAppShareController;
@@ -196,6 +197,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // المستخدمين والأدوار — المدير لوحده
     Route::get('activity', [ActivityController::class, 'index'])->name('activity.index');
+
+    /*
+     * أسئلة المساعد اللي ما اتجاوبتش — المدير لوحده.
+     *
+     * تحت `settings/` زي بيانات الشركة: مكانها في الإعدادات مش في
+     * شاشات الشغل اليومي.
+     */
+    Route::get('settings/unanswered', [UnansweredQuestionController::class, 'index'])
+        ->name('unanswered.index');
     Route::get('users', [UserController::class, 'index'])->name('users.index');
     Route::post('users', [UserController::class, 'store'])->name('users.store');
     Route::put('users/{user}', [UserController::class, 'update'])->name('users.update');

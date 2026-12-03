@@ -123,7 +123,7 @@ class RoutingTest extends TestCase
             $this->assertStringContainsString('عمولة المندوب على المحصّل', $system);
             $this->assertStringContainsString('القاعدة الذهبية', $system);
             // ومع كده فضل قصير
-            $this->assertLessThan(1800, mb_strlen($system));
+            $this->assertLessThan(1900, mb_strlen($system));
         });
     }
 

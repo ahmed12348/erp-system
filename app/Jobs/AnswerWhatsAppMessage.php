@@ -5,8 +5,10 @@ namespace App\Jobs;
 use App\Ai\AgentRegistry;
 use App\Ai\AgentRouter;
 use App\Exceptions\AiUnavailableException;
+use App\Models\UnansweredQuestion;
 use App\Models\User;
 use App\Services\AiService;
+use App\Services\UnansweredQuestionService;
 use App\Services\WhatsAppService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -45,6 +47,7 @@ class AnswerWhatsAppMessage implements ShouldQueue
         AgentRegistry $agents,
         AgentRouter $router,
         WhatsAppService $whatsapp,
+        UnansweredQuestionService $unanswered,
     ): void {
         $user = User::find($this->userId);
 
@@ -75,6 +78,19 @@ class AnswerWhatsAppMessage implements ShouldQueue
             return;
         }
 
+        // نفس حكاية الشات: العلامة بتتشال، والفجوة بتتسجّل
+        [$answer, $missing] = $unanswered->strip($answer);
+
+        if ($missing) {
+            $unanswered->record(
+                $user,
+                $this->question,
+                $answer,
+                $routing->keys(),
+                UnansweredQuestion::CHANNEL_WHATSAPP,
+            );
+        }
+
         $whatsapp->reply($this->from, $answer);
     }
 
@@ -101,6 +117,10 @@ class AnswerWhatsAppMessage implements ShouldQueue
             **القاعدة الذهبية**: كل رقم بتقوله لازم يكون جاي من أداة زي
             ما هي رجّعته. ماتجمعش ولا تحسب نسبة من عندك — لو الرقم مش
             في رد الأداة، قول إنه مش متاح.
+
+            الأداة رجّعت فاضي؟ ده مفيش بيانات مش مفيش أداة — قولها
+            بالعربي. ولو مفيش أداة أصلاً تجاوب على السؤال، **ابدأ ردك
+            بـ [مش_متاح]** وكمّل عادي.
 
             إنت بتقرا بس. أي طلب تعديل رُدّ عليه إن المستخدم يعمله من
             النظام.

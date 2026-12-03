@@ -10,6 +10,7 @@ import {
     Cog,
     History,
     LayoutDashboard,
+    MessageCircleQuestionMark,
     Package,
     Receipt,
     ReceiptText,
@@ -184,6 +185,11 @@ const sections = computed<Section[]>(() =>
                         title: 'بيانات الشركة',
                         href: '/settings/company',
                         icon: Building2,
+                    },
+                    {
+                        title: 'أسئلة ما اتجاوبتش',
+                        href: '/settings/unanswered',
+                        icon: MessageCircleQuestionMark,
                     },
                 ),
                 {

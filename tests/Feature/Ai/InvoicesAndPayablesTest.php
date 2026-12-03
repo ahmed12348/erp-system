@@ -477,7 +477,7 @@ class InvoicesAndPayablesTest extends TestCase
             $this->assertStringContainsString('لسه مفيش فواتير بيع في السيستم', $system);
 
             // ومع القاعدة الجديدة التعليمات فضلت قصيرة
-            $this->assertLessThan(1800, mb_strlen($system));
+            $this->assertLessThan(1900, mb_strlen($system));
         });
     }
 

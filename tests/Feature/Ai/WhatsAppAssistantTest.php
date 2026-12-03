@@ -2,16 +2,12 @@
 
 namespace Tests\Feature\Ai;
 
-use App\Ai\AgentRegistry;
-use App\Ai\AgentRouter;
 use App\Jobs\AnswerWhatsAppMessage;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\Warehouse;
-use App\Services\AiService;
-use App\Services\WhatsAppService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
@@ -184,13 +180,7 @@ class WhatsAppAssistantTest extends TestCase
             TextResponseFake::make()->withText('عندك صنف واحد تحت حد الطلب.'),
         ]);
 
-        (new AnswerWhatsAppMessage($this->admin->id, '201001234567', 'إيه الناقص؟'))
-            ->handle(
-                app(AiService::class),
-                app(AgentRegistry::class),
-                app(AgentRouter::class),
-                app(WhatsAppService::class),
-            );
+        $this->dispatchJob(new AnswerWhatsAppMessage($this->admin->id, '201001234567', 'إيه الناقص؟'));
 
         $fake->assertRequest(function (array $requests): void {
             /** @var TextRequest $request */
@@ -232,13 +222,7 @@ class WhatsAppAssistantTest extends TestCase
             TextResponseFake::make()->withText('تمام.'),
         ]);
 
-        (new AnswerWhatsAppMessage($sales->id, '201005555555', 'مين دخل النظام؟'))
-            ->handle(
-                app(AiService::class),
-                app(AgentRegistry::class),
-                app(AgentRouter::class),
-                app(WhatsAppService::class),
-            );
+        $this->dispatchJob(new AnswerWhatsAppMessage($sales->id, '201005555555', 'مين دخل النظام؟'));
 
         $fake->assertRequest(function (array $requests): void {
             $names = array_map(fn ($tool) => $tool->name(), $requests[1]->tools());
@@ -253,13 +237,7 @@ class WhatsAppAssistantTest extends TestCase
     {
         FailingPrism::fake(new \RuntimeException('boom'));
 
-        (new AnswerWhatsAppMessage($this->admin->id, '201001234567', 'سؤال'))
-            ->handle(
-                app(AiService::class),
-                app(AgentRegistry::class),
-                app(AgentRouter::class),
-                app(WhatsAppService::class),
-            );
+        $this->dispatchJob(new AnswerWhatsAppMessage($this->admin->id, '201001234567', 'سؤال'));
 
         Http::assertSent(fn ($request): bool => str_contains(
             $request->data()['text']['body'] ?? '',
@@ -362,5 +340,17 @@ class WhatsAppAssistantTest extends TestCase
                 ]],
             ]],
         ];
+    }
+
+    /**
+     * بيشغّل الـ job زي ما الطابور بيشغّله.
+     *
+     * الاعتماديات بتتحل من الـ container مش بتتعدّى بالإيد: الـ job
+     * بياخد اعتماد جديد كل كام شهر، ومش منطقي إن كل اختبار هنا يقع
+     * عشان كده.
+     */
+    private function dispatchJob(AnswerWhatsAppMessage $job): void
+    {
+        app()->call([$job, 'handle']);
     }
 }

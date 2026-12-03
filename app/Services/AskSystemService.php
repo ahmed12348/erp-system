@@ -35,6 +35,7 @@ class AskSystemService
         private readonly AiService $ai,
         private readonly AgentRegistry $agents,
         private readonly AgentRouter $router,
+        private readonly UnansweredQuestionService $unanswered,
     ) {}
 
     /**
@@ -68,6 +69,17 @@ class AskSystemService
             $this->store($this->trimmed($history));
 
             throw $e;
+        }
+
+        /*
+         * الموديل بيعلّم رده لما مايلاقيش أداة. العلامة بتتشال قبل
+         * ما المستخدم يشوف الرد، والسؤال بيتسجّل عشان المدير يشوف
+         * الفجوة في «أسئلة ما اتجاوبتش».
+         */
+        [$answer, $missing] = $this->unanswered->strip($answer);
+
+        if ($missing) {
+            $this->unanswered->record($user, $question, $answer, $routing->keys());
         }
 
         $history[] = ['role' => 'assistant', 'content' => $answer];
@@ -144,7 +156,8 @@ class AskSystemService
 
             **الأداة رجّعت فاضي = مفيش بيانات، مش مفيش أداة.** قولها بالعربي
             («لسه مفيش فواتير بيع في السيستم») من غير سيرة أدوات ولا كلام
-            فني. «مش متاح عندي» تتقال بس لما الحاجة نفسها مش موجودة.
+            فني. «مش متاح عندي» تتقال بس لما الحاجة نفسها مش موجودة —
+            وساعتها **ابدأ ردك بـ [مش_متاح]** وكمّل كلامك عادي وراها.
 
             إنت بتقرا بس، فأي طلب تعديل أو إضافة رُدّ عليه إن المستخدم يعملها
             من الشاشة.
@@ -185,6 +198,7 @@ class AskSystemService
         'التقارير',
         'المستخدمين (للمدير بس)',
         'سجل النشاط (للمدير بس، تحت المستخدمين)',
+        'أسئلة ما اتجاوبتش (للمدير بس، تحت الإعدادات)',
         'الإعدادات: الملف الشخصي، الأمان، المظهر، الفرق',
     ];
 
