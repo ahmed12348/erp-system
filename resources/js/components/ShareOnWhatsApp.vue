@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router, useForm, usePage } from '@inertiajs/vue3';
-import { MessageCircle, Send } from '@lucide/vue';
+import { ChevronDown, MessageCircle, Send, Share2, User } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -12,31 +12,45 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useAbilities } from '@/composables/useAbilities';
-import { isMobileDevice, toWhatsAppNumber, whatsAppChatUrl } from '@/lib/phone';
+import {
+    isMobileDevice,
+    toWhatsAppNumber,
+    whatsAppChatUrl,
+    whatsAppShareUrl,
+} from '@/lib/phone';
 
 /**
- * مشاركة مستند على الواتساب.
+ * مشاركة مستند على الواتساب — زرار مشاركة، مش زرار إرسال لحد بعينه.
  *
- * الزرار بيفتح **شات التاجر نفسه** — مش قائمة جهات الاتصال. قبل كده
- * كان بيفتح `wa.me` من غير رقم، فالمستخدم كان لازم يدوّر على التاجر
- * في قايمته كل مرة، وده أكتر خطوة بتتكرر في اليوم.
+ * **الزرار الأساسي بيفتح واتساب والرسالة جاهزة من غير رقم**، والمستخدم
+ * بيختار المستقبل جوه واتساب نفسه. ده السلوك اللي الناس متعوّدة عليه
+ * من أي زرار مشاركة، وهو اللي بيغطّي الاستعمال الحقيقي: الفاتورة
+ * الواحدة بتتبعت للمحاسب والسواق والتاجر، وورقة التحضير بتروح لجروب
+ * المخزن. الزرار اللي بيفتح شات التاجر على طول كان بيخلّي كل الحالات
+ * دي تتعمل بالنسخ واللصق.
+ *
+ * و«إرسال للتاجر» فضل موجود — بس كخيار في قايمة صغيرة جنب الزرار، مش
+ * كالحركة الأساسية.
  *
  * ومفيش API هنا: مفيش توكن ولا قالب معتمد ولا سيرفر وسيط. ده اللي
  * بيخلّيه شغّال من يوم ما ينشر.
  *
- * طريقتين حسب الجهاز:
+ * على **الموبايل** الزرار الأساسي بيستعمل `navigator.share`: المستخدم
+ * بيختار واتساب أو أي تطبيق تاني (تيليجرام، إيميل، نسخ اللينك)،
+ * والـ PDF بيتبعت كمرفق لو المتصفح بيسمح. ولو مامشيش بيرجع لواتساب
+ * من غير رقم.
  *
- *  - **موبايل**: `navigator.share` بملف الـ PDF نفسه لو المتصفح
- *    بيسمح، فالتاجر بيستلم الورقة كمرفق مش لينك. ولو مامشيش،
- *    بيرجع للشات.
- *  - **كمبيوتر**: شات التاجر برسالة فيها الملخّص واللينك الموقّع.
- *    مشاركة الملفات مش متاحة على الديسكتوب.
- *
- * ولما الـ Cloud API متظبّط بيظهر زرار **«إرسال مباشر»** كمان:
+ * ولما الـ Cloud API متظبّط بيظهر «إرسال مباشر» في القايمة كمان:
  * الرسالة بتروح من رقم الشركة من غير ما يتفتح أي حاجة.
  */
 const props = defineProps<{
@@ -148,30 +162,58 @@ function openChat(to: string) {
     );
 }
 
-async function share() {
+/**
+ * واتساب من غير رقم — الرسالة جاهزة والمستخدم بيختار المستقبل.
+ *
+ * ده الحركة الأساسية. واتساب بيفتح على قايمة جهات الاتصال ومعاه النص،
+ * والمستخدم بيدوس على اللي عايزه — ممكن أكتر من حد، أو جروب، أو نفسه.
+ */
+function openShare() {
+    window.open(
+        whatsAppShareUrl(message(), target.value, isMobileDevice()),
+        '_blank',
+        'noopener',
+    );
+}
+
+/**
+ * «إرسال للتاجر» — خيار تاني في القايمة، مش الحركة الأساسية.
+ *
+ * بيفتح شات الطرف المسجّل على المستند على طول. ولو مالوش رقم، بيسأل
+ * عنه.
+ */
+function sendToParty() {
     if (number.value === null) {
         ask();
 
         return;
     }
 
-    const to = number.value;
+    openChat(number.value);
+}
 
+/**
+ * الزرار الأساسي.
+ *
+ * على **الموبايل** بيستعمل `navigator.share`: المستخدم بيختار التطبيق
+ * والمستقبل بنفسه، والـ PDF بيتبعت كمرفق لو المتصفح بيسمح — فالتاجر
+ * بيستلم الورقة نفسها مش لينك.
+ *
+ * على **الكمبيوتر** بيفتح واتساب برسالة جاهزة من غير رقم. مشاركة
+ * الملفات مش متاحة هناك أصلاً.
+ */
+async function share() {
     /*
      * `canShare` لازم يتسأل بالملف نفسه: فيه متصفحات بتدعم `share`
      * للنص بس. ولو سألنا على `share` لوحده، المشاركة بتقع على
      * الديسكتوب بعد ما تكون نزّلت الملف على الفاضي.
-     *
-     * ومشاركة الملف بتسيب المستخدم يختار المستقبل بنفسه — مفيش
-     * طريقة نقوله «ابعت للرقم ده» — فبنعملها على الموبايل بس، حيث
-     * المرفق أهم من توفير خطوة الاختيار.
      */
     if (
         !isMobileDevice() ||
         typeof navigator === 'undefined' ||
         !navigator.canShare
     ) {
-        openChat(to);
+        openShare();
 
         return;
     }
@@ -190,7 +232,7 @@ async function share() {
         });
 
         if (!navigator.canShare({ files: [file] })) {
-            openChat(to);
+            openShare();
 
             return;
         }
@@ -203,7 +245,7 @@ async function share() {
          * معناها إن المشاركة بالملف مامشيتش، فبنرجع للشات.
          */
         if ((error as Error)?.name !== 'AbortError') {
-            openChat(to);
+            openShare();
         }
     } finally {
         sharing.value = false;
@@ -236,28 +278,56 @@ function sendDirect() {
 </script>
 
 <template>
-    <Button
-        variant="outline"
-        :disabled="sharing"
-        data-test="share-whatsapp"
-        @click="share"
-    >
-        <Spinner v-if="sharing" class="size-4" />
-        <MessageCircle v-else class="size-4" />
-        واتساب
-    </Button>
+    <!--
+        زرارين ملزوقين: الأساسي بيشارك من غير رقم، والسهم جنبه فيه
+        الخيارات اللي بتفترض مستقبل بعينه.
+    -->
+    <div class="flex">
+        <Button
+            variant="outline"
+            class="rounded-e-none"
+            :disabled="sharing"
+            data-test="share-whatsapp"
+            @click="share"
+        >
+            <Spinner v-if="sharing" class="size-4" />
+            <Share2 v-else class="size-4" />
+            مشاركة
+        </Button>
 
-    <Button
-        v-if="canSendDirect"
-        variant="outline"
-        :disabled="sendingDirect"
-        data-test="send-whatsapp-direct"
-        @click="sendDirect"
-    >
-        <Spinner v-if="sendingDirect" class="size-4" />
-        <Send v-else class="size-4" />
-        إرسال مباشر
-    </Button>
+        <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+                <Button
+                    variant="outline"
+                    size="icon"
+                    class="-ms-px rounded-s-none"
+                    aria-label="خيارات المشاركة"
+                    data-test="share-whatsapp-menu"
+                >
+                    <ChevronDown class="size-4" />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="w-56">
+                <DropdownMenuItem
+                    data-test="share-whatsapp-party"
+                    @select="sendToParty"
+                >
+                    <User class="size-4" />
+                    إرسال لـ{{ partyName ?? 'التاجر' }}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                    v-if="canSendDirect"
+                    :disabled="sendingDirect"
+                    data-test="send-whatsapp-direct"
+                    @select="sendDirect"
+                >
+                    <Spinner v-if="sendingDirect" class="size-4" />
+                    <Send v-else class="size-4" />
+                    إرسال مباشر من رقم الشركة
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    </div>
 
     <!-- الرقم ناقص: نسأل عنه بدل ما نفتح واتساب على الفاضي -->
     <Dialog :open="asking" @update:open="asking = $event">

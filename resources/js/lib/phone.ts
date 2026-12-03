@@ -125,6 +125,32 @@ export function whatsAppChatUrl(
     return `https://wa.me/${number}?text=${message}`;
 }
 
+/**
+ * لينك واتساب **من غير رقم** — الرسالة جاهزة والمستخدم بيختار المستقبل.
+ *
+ * ده سلوك زرار المشاركة المعتاد: واتساب بيفتح على قايمة جهات الاتصال
+ * ومعاه النص، والمستخدم بيدوس على اللي عايزه — ممكن يبعتها لأكتر من
+ * حد، أو لجروب، أو لنفسه.
+ *
+ * الفرق عن `whatsAppChatUrl` إن ده مابيفترضش إن المستقبل هو الطرف
+ * المسجّل على المستند. فاتورة بتتبعت للمحاسب والسواق والتاجر، وورقة
+ * التحضير بتروح لجروب المخزن — والزرار اللي بيفتح شات التاجر على طول
+ * بيخلّي كل الحالات دي تتعمل بالنسخ واللصق.
+ */
+export function whatsAppShareUrl(
+    text: string,
+    target: 'app' | 'web',
+    mobile: boolean,
+): string {
+    const message = encodeURIComponent(text);
+
+    if (target === 'web' && !mobile) {
+        return `https://web.whatsapp.com/send?text=${message}`;
+    }
+
+    return `https://wa.me/?text=${message}`;
+}
+
 /** الجهاز ده موبايل؟ بيحدّد التطبيق مقابل الويب ومشاركة الملفات */
 export function isMobileDevice(): boolean {
     if (typeof navigator === 'undefined') {
