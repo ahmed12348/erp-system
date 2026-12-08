@@ -40,6 +40,30 @@ type ProductOption = {
     lastCost: number;
 };
 
+/**
+ * الفورم في وضع **تعديل فاتورة شراء مؤكّدة**.
+ *
+ * نفس الشاشة متملّية، وزيادة خانة سبب التعديل. مصاريف الوصول بتتوزّع
+ * من الأول على البنود الجديدة وقت الحفظ — شحن اتوزّع على تلات بنود
+ * مش هو نفسه لما يتوزّع على اتنين.
+ */
+type Editing = {
+    id: number;
+    number: string;
+    supplierId: number;
+    warehouseId: number;
+    date: string;
+    dueDate: string | null;
+    currency: string;
+    exchangeRate: number;
+    discount: number;
+    shippingCost: number;
+    customsCost: number;
+    clearanceCost: number;
+    notes: string | null;
+    items: { product_id: number; quantity: number; unit_price: number }[];
+};
+
 const props = defineProps<{
     suppliers: Supplier[];
     warehouses: { id: number; name: string }[];
@@ -50,6 +74,7 @@ const props = defineProps<{
     suggestedSku: string;
     rates: Record<string, number>;
     today: string;
+    editing?: Editing;
     breadcrumbs: BreadcrumbItem[];
 }>();
 
@@ -99,18 +124,27 @@ type Line = {
 };
 
 const form = useForm({
-    supplier_id: '' as number | '',
-    warehouse_id: props.warehouses[0]?.id ?? ('' as number | ''),
-    date: props.today,
-    due_date: '',
-    currency: 'EGP',
-    exchange_rate: 1,
-    shipping_cost: 0 as number | string,
-    customs_cost: 0 as number | string,
-    clearance_cost: 0 as number | string,
-    discount: 0 as number | string,
-    notes: '',
-    items: [{ product_id: '', quantity: 1, unit_price: '' }] as Line[],
+    supplier_id: props.editing?.supplierId ?? ('' as number | ''),
+    warehouse_id:
+        props.editing?.warehouseId ??
+        props.warehouses[0]?.id ??
+        ('' as number | ''),
+    date: props.editing?.date ?? props.today,
+    due_date: props.editing?.dueDate ?? '',
+    currency: props.editing?.currency ?? 'EGP',
+    exchange_rate: props.editing?.exchangeRate ?? 1,
+    shipping_cost: (props.editing?.shippingCost ?? 0) as number | string,
+    customs_cost: (props.editing?.customsCost ?? 0) as number | string,
+    clearance_cost: (props.editing?.clearanceCost ?? 0) as number | string,
+    discount: (props.editing?.discount ?? 0) as number | string,
+    notes: props.editing?.notes ?? '',
+    /** سبب التعديل — إجباري في وضع التعديل بس */
+    reason: '',
+    items: (props.editing?.items.map((item) => ({
+        product_id: item.product_id,
+        quantity: item.quantity,
+        unit_price: item.unit_price,
+    })) ?? [{ product_id: '', quantity: 1, unit_price: '' }]) as Line[],
 });
 
 /*
@@ -202,11 +236,23 @@ function landedUnitCost(line: Line): number {
 }
 
 function submit() {
-    form.transform((data) => ({
+    const payload = form.transform((data) => ({
         ...data,
         due_date: data.due_date === '' ? null : data.due_date,
         items: data.items.filter((line) => line.product_id !== ''),
-    })).post('/purchases', { preserveScroll: true });
+    }));
+
+    /*
+     * التعديل بيروح على نفس الفاتورة بـ PUT — السيرفر بيعكس الكميات
+     * القديمة ويطبّق الجديدة ويعيد حساب التكلفة في معاملة واحدة.
+     */
+    if (props.editing) {
+        payload.put(`/purchases/${props.editing.id}`, { preserveScroll: true });
+
+        return;
+    }
+
+    payload.post('/purchases', { preserveScroll: true });
 }
 
 /*
@@ -276,7 +322,7 @@ const SELECT_CLASS =
 </script>
 
 <template>
-    <Head title="فاتورة شراء جديدة" />
+    <Head :title="editing ? `تعديل ${editing.number}` : 'فاتورة شراء جديدة'" />
 
     <div v-if="missing.length" class="flex flex-1 flex-col gap-5 p-4 md:p-6">
         <PageHeader
@@ -306,10 +352,16 @@ const SELECT_CLASS =
         @submit.prevent="submit"
     >
         <PageHeader
-            title="فاتورة شراء جديدة"
-            description="فاتورة استيراد بعملة المورد — مصاريف الشحن والجمارك بتتوزّع على الأصناف بالتناسب"
+            :title="
+                editing ? `تعديل فاتورة ${editing.number}` : 'فاتورة شراء جديدة'
+            "
+            :description="
+                editing
+                    ? 'الحفظ بيرجّع كميات الفاتورة القديمة ويطبّق الجديدة ويعيد توزيع المصاريف — والرقم بيفضل زي ما هو'
+                    : 'فاتورة استيراد بعملة المورد — مصاريف الشحن والجمارك بتتوزّع على الأصناف بالتناسب'
+            "
         >
-            <template v-if="aiEnabled" #actions>
+            <template v-if="aiEnabled && !editing" #actions>
                 <ScanInvoiceDialog type="purchase" />
             </template>
         </PageHeader>
@@ -726,14 +778,34 @@ const SELECT_CLASS =
             </SectionCard>
         </div>
 
-        <div class="flex justify-end">
+        <!-- سبب التعديل — إجباري، وبيتسجّل في السجل وبينبّه المدير -->
+        <SectionCard v-if="editing" title="سبب التعديل">
+            <div class="space-y-2">
+                <Label for="reason">ليه بتعدّل الفاتورة دي؟</Label>
+                <Input
+                    id="reason"
+                    v-model="form.reason"
+                    placeholder="مثلاً: سعر الصرف اتكتب غلط"
+                    data-test="amend-reason"
+                />
+                <InputError :message="form.errors.reason" />
+                <p class="text-xs text-muted-foreground">
+                    بيتسجّل على الفاتورة وفي سجل النشاط، وبيوصل تنبيه للمدير.
+                </p>
+            </div>
+        </SectionCard>
+
+        <div class="flex justify-end gap-2">
+            <Button v-if="editing" variant="outline" type="button" as-child>
+                <a :href="`/purchases/${editing.id}`">رجوع من غير حفظ</a>
+            </Button>
             <Button
                 type="submit"
                 :disabled="form.processing"
                 data-test="save-purchase"
             >
                 <Spinner v-if="form.processing" />
-                حفظ الفاتورة
+                {{ editing ? 'احفظ التعديل' : 'حفظ الفاتورة' }}
             </Button>
         </div>
 

@@ -44,6 +44,8 @@ enum ErpRole: string
                 ErpAbility::QuickAddProduct,
                 ErpAbility::ManagePreparationOrders,
                 ErpAbility::WriteStockDocuments,
+                // بيصحّح الفواتير — بس الإلغاء للمدير لوحده
+                ErpAbility::EditConfirmedInvoice,
             ],
             // المندوب محتاج يضيف صنف وهو بيكتب فاتورة، بس مش بيدير كتالوج الأصناف
             self::Sales => [

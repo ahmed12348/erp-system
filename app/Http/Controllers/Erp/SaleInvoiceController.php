@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Erp;
 
 use App\Concerns\AttachesScannedInvoice;
+use App\Enums\ErpAbility;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CancelInvoiceRequest;
 use App\Http\Requests\StoreSaleInvoiceRequest;
+use App\Http\Requests\UpdateSaleInvoiceRequest;
 use App\Models\Attachment;
 use App\Models\CompanyProfile;
 use App\Models\Customer;
@@ -16,10 +19,12 @@ use App\Services\AttachmentService;
 use App\Services\CustomerService;
 use App\Services\DocumentShareService;
 use App\Services\InventoryService;
+use App\Services\InvoiceAmendmentService;
 use App\Services\InvoiceService;
 use App\Services\SalesQueryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,6 +41,7 @@ class SaleInvoiceController extends Controller
         private readonly AttachmentService $attachments,
         private readonly AccountSummaryService $summaries,
         private readonly DocumentShareService $share,
+        private readonly InvoiceAmendmentService $amendments,
     ) {}
 
     public function index(Request $request): Response
@@ -101,6 +107,83 @@ class SaleInvoiceController extends Controller
         return redirect()->route('sales.show', $invoice);
     }
 
+    /**
+     * تعديل فاتورة مؤكّدة — **نفس فورم الإنشاء** متملّي.
+     *
+     * الفورم واحد عن قصد: فورم تاني للتعديل كان هيفرق عن الأصلي مع
+     * أول حقل بيتزوّد، واللي بيعدّل بيلاقي شاشة مش اللي بيعرفها.
+     */
+    public function edit(Invoice $sale): Response
+    {
+        abort_unless($sale->type === Invoice::TYPE_SALE, 404);
+        Gate::authorize(ErpAbility::EditConfirmedInvoice->value);
+
+        $this->amendments->assertEditable($sale);
+
+        $sale->load('items');
+
+        return Inertia::render('sales/Create', [
+            'customers' => $this->customers->invoiceOptions(),
+            'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'products' => $this->inventory->catalogueWithStock(),
+            'vatRate' => InvoiceService::VAT_RATE,
+            'today' => now()->toDateString(),
+            // وجود المفتاح ده هو اللي بيحوّل الفورم لوضع التعديل
+            'editing' => [
+                'id' => $sale->id,
+                'number' => $sale->number,
+                'customerId' => $sale->customer_id,
+                'warehouseId' => $sale->warehouse_id,
+                'date' => $sale->date->toDateString(),
+                'dueDate' => $sale->due_date?->toDateString(),
+                'discount' => (float) $sale->discount,
+                'notes' => $sale->notes,
+                'items' => $sale->items->map(fn ($item): array => [
+                    'product_id' => $item->product_id,
+                    'quantity' => (float) $item->quantity,
+                    'unit_price' => (float) $item->unit_price,
+                    'discount' => (float) $item->discount,
+                ])->all(),
+            ],
+            'breadcrumbs' => [
+                ['title' => 'لوحة التحكم', 'href' => route('erp.dashboard')],
+                ['title' => 'المبيعات', 'href' => route('sales.index')],
+                ['title' => $sale->number, 'href' => route('sales.show', $sale)],
+                ['title' => 'تعديل', 'href' => route('sales.edit', $sale)],
+            ],
+        ]);
+    }
+
+    public function update(UpdateSaleInvoiceRequest $request, Invoice $sale): RedirectResponse
+    {
+        abort_unless($sale->type === Invoice::TYPE_SALE, 404);
+
+        $data = $request->safe()->except(['attachment', 'reason']);
+
+        $this->amendments->updateSale($sale, $data, $request->user(), $request->string('reason')->toString());
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'اتعدّلت الفاتورة '.$sale->number.' واتظبطت الكميات والأرصدة.',
+        ]);
+
+        return redirect()->route('sales.show', $sale);
+    }
+
+    public function cancel(CancelInvoiceRequest $request, Invoice $sale): RedirectResponse
+    {
+        abort_unless($sale->type === Invoice::TYPE_SALE, 404);
+
+        $this->amendments->cancel($sale, $request->user(), $request->string('reason')->toString());
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'اتلغت الفاتورة '.$sale->number.' ورجعت بضاعتها للمخزن.',
+        ]);
+
+        return redirect()->route('sales.show', $sale);
+    }
+
     public function show(Invoice $sale): Response
     {
         abort_unless(in_array($sale->type, [Invoice::TYPE_SALE, Invoice::TYPE_SALE_RETURN], true), 404);
@@ -112,12 +195,32 @@ class SaleInvoiceController extends Controller
             // ملخّص حساب التاجر وقت الفاتورة دي — بيتحسب من الدفتر
             'summary' => $this->summaries->forInvoice($sale),
             'whatsappText' => $this->share->message($sale),
+            // حالة التعديل: الزرار بيتخفي ومعاه السبب، والسجل بيتعرض
+            'amendments' => $this->amendmentState($sale),
             'breadcrumbs' => [
                 ['title' => 'لوحة التحكم', 'href' => route('erp.dashboard')],
                 ['title' => 'المبيعات', 'href' => route('sales.index')],
                 ['title' => $sale->number, 'href' => route('sales.show', $sale)],
             ],
         ]);
+    }
+
+    /**
+     * حالة التعديل اللي الشاشة بتقراها.
+     *
+     * `blockedReason` بتخلّي الزرار يتخفي **ومعاه السبب** — المستخدم
+     * بيعرف ليه مش متاح من غير ما يدوس ويلاقي رفض.
+     *
+     * @return array<string, mixed>
+     */
+    private function amendmentState(Invoice $invoice): array
+    {
+        return [
+            'count' => $this->amendments->amendmentCount($invoice),
+            'history' => $this->amendments->history($invoice),
+            'editable' => $this->amendments->isEditable($invoice),
+            'blockedReason' => $this->amendments->blockReason($invoice),
+        ];
     }
 
     public function print(Invoice $sale): Response

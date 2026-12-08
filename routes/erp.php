@@ -66,6 +66,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('sales', [SaleInvoiceController::class, 'index'])->name('sales.index');
     Route::get('sales/create', [SaleInvoiceController::class, 'create'])->name('sales.create');
     Route::post('sales', [SaleInvoiceController::class, 'store'])->name('sales.store');
+    /*
+     * تعديل وإلغاء فاتورة مؤكّدة.
+     *
+     * قبل `sales/{sale}` عشان `edit` ما يتقراش كرقم فاتورة.
+     */
+    Route::get('sales/{sale}/edit', [SaleInvoiceController::class, 'edit'])->name('sales.edit');
+    Route::put('sales/{sale}', [SaleInvoiceController::class, 'update'])->name('sales.update');
+    Route::post('sales/{sale}/cancel', [SaleInvoiceController::class, 'cancel'])->name('sales.cancel');
     Route::get('sales/{sale}', [SaleInvoiceController::class, 'show'])->name('sales.show');
     Route::get('sales/{sale}/print', [SaleInvoiceController::class, 'print'])->name('sales.print');
     Route::post('sales/{sale}/eta', [EtaController::class, 'store'])->name('sales.eta.store');
@@ -74,6 +82,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('purchases', [PurchaseInvoiceController::class, 'index'])->name('purchases.index');
     Route::get('purchases/create', [PurchaseInvoiceController::class, 'create'])->name('purchases.create');
     Route::post('purchases', [PurchaseInvoiceController::class, 'store'])->name('purchases.store');
+    // قبل `purchases/{purchase}` عشان `edit` ما يتقراش كرقم فاتورة
+    Route::get('purchases/{purchase}/edit', [PurchaseInvoiceController::class, 'edit'])->name('purchases.edit');
+    Route::put('purchases/{purchase}', [PurchaseInvoiceController::class, 'update'])->name('purchases.update');
+    Route::post('purchases/{purchase}/cancel', [PurchaseInvoiceController::class, 'cancel'])->name('purchases.cancel');
     Route::get('purchases/{purchase}', [PurchaseInvoiceController::class, 'show'])->name('purchases.show');
 
     /*

@@ -7,7 +7,18 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Carbon;
 
+/**
+ * التواريخ المحوّلة — `casts()` بيرجّعها `Carbon` بس المحلّل مابيقراش
+ * المصفوفة دي، فكان بيحسب `date` نص وبيشتكي من كل `->toDateString()`.
+ *
+ * @property Carbon $date
+ * @property Carbon|null $due_date
+ * @property Carbon|null $scanned_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
 class Invoice extends Model
 {
     use RecordsActivity;
@@ -221,5 +232,25 @@ class Invoice extends Model
     public function isDraft(): bool
     {
         return $this->status === self::STATUS_DRAFT;
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->status === self::STATUS_CANCELLED;
+    }
+
+    /**
+     * الحالات اللي الفاتورة فيها لسه ماوصلتش للمنظومة.
+     *
+     * `EtaService` بيستعملها عشان يعرف الفاتورة تتبعت ولا لأ، وتعديل
+     * الفاتورة بيستعملها عشان يعرف لو خلاص فاتت — نفس التعريف في
+     * مكان واحد، وإلا الاتنين بيفرقوا وفاتورة متبعوتة تتعدّل.
+     */
+    public const ETA_UNSENT = [null, self::ETA_PENDING, self::ETA_REJECTED];
+
+    /** الفاتورة اتبعتت لمنظومة الفاتورة الإلكترونية؟ */
+    public function isSentToEta(): bool
+    {
+        return ! in_array($this->eta_status, self::ETA_UNSENT, true);
     }
 }

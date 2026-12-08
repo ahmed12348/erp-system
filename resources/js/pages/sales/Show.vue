@@ -8,6 +8,8 @@ import type { AttachmentItem } from '@/components/AttachmentPanel.vue';
 import AttachmentPanel from '@/components/AttachmentPanel.vue';
 import EtaBadge from '@/components/EtaBadge.vue';
 import DownloadMenu from '@/components/DownloadMenu.vue';
+import type { AmendmentState } from '@/components/InvoiceAmendments.vue';
+import InvoiceAmendments from '@/components/InvoiceAmendments.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import SectionCard from '@/components/SectionCard.vue';
 import ShareOnWhatsApp from '@/components/ShareOnWhatsApp.vue';
@@ -82,6 +84,8 @@ const props = defineProps<{
     summary: Summary | null;
     /** نص رسالة الواتساب — مبني على السيرفر عشان يبقى واحد في كل مكان */
     whatsappText: string;
+    /** حالة التعديل والإلغاء — المرتجعات مالهاش */
+    amendments?: AmendmentState;
     breadcrumbs: BreadcrumbItem[];
 }>();
 
@@ -143,10 +147,16 @@ const METHOD_LABELS: Record<string, string> = {
                     </a>
                 </Button>
                 <DownloadMenu :href="`/exports/invoices/${invoice.id}`" />
+                <InvoiceAmendments
+                    v-if="amendments"
+                    resource="sales"
+                    :invoice-id="invoice.id"
+                    :number="invoice.number"
+                    :amendments="amendments"
+                />
                 <ShareOnWhatsApp
                     :text="whatsappText"
                     :file-url="pdfUrl"
-                    :file-name="`${invoice.number}.pdf`"
                     :phone="invoice.customer?.phone"
                     :party-name="invoice.customer?.name"
                     :party="

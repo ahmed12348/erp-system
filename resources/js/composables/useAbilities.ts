@@ -20,6 +20,8 @@ export function useAbilities() {
                 manageUsers: false,
                 managePreparationOrders: false,
                 writeStockDocuments: false,
+                editConfirmedInvoice: false,
+                cancelInvoice: false,
             },
     );
 
@@ -33,5 +35,7 @@ export function useAbilities() {
             () => can.value.managePreparationOrders,
         ),
         writeStockDocuments: computed(() => can.value.writeStockDocuments),
+        editConfirmedInvoice: computed(() => can.value.editConfirmedInvoice),
+        cancelInvoice: computed(() => can.value.cancelInvoice),
     };
 }

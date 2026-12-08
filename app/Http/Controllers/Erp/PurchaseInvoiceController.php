@@ -3,8 +3,11 @@
 namespace App\Http\Controllers\Erp;
 
 use App\Concerns\AttachesScannedInvoice;
+use App\Enums\ErpAbility;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CancelInvoiceRequest;
 use App\Http\Requests\StorePurchaseInvoiceRequest;
+use App\Http\Requests\UpdatePurchaseInvoiceRequest;
 use App\Models\Attachment;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
@@ -15,11 +18,13 @@ use App\Services\AccountSummaryService;
 use App\Services\AttachmentService;
 use App\Services\CategoryService;
 use App\Services\DocumentShareService;
+use App\Services\InvoiceAmendmentService;
 use App\Services\ProductService;
 use App\Services\PurchaseQueryService;
 use App\Services\PurchaseService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,6 +41,7 @@ class PurchaseInvoiceController extends Controller
         private readonly DocumentShareService $share,
         private readonly ProductService $products,
         private readonly CategoryService $categories,
+        private readonly InvoiceAmendmentService $amendments,
     ) {}
 
     public function index(Request $request): Response
@@ -92,6 +98,88 @@ class PurchaseInvoiceController extends Controller
         return redirect()->route('purchases.show', $invoice);
     }
 
+    /** تعديل فاتورة شراء مؤكّدة — نفس فورم الإنشاء متملّي */
+    public function edit(Invoice $purchase): Response
+    {
+        abort_unless($purchase->type === Invoice::TYPE_PURCHASE, 404);
+        Gate::authorize(ErpAbility::EditConfirmedInvoice->value);
+
+        $this->amendments->assertEditable($purchase);
+
+        $purchase->load('items');
+
+        return Inertia::render('purchases/Create', [
+            'suppliers' => Supplier::active()->orderBy('name')->get(['id', 'name', 'country', 'currency']),
+            'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'products' => $this->products->options(),
+            'categories' => $this->categories->options(),
+            'units' => Product::UNITS,
+            'suggestedSku' => $this->products->suggestSku(),
+            'rates' => Invoice::SUGGESTED_RATES,
+            'today' => now()->toDateString(),
+            // وجود المفتاح ده هو اللي بيحوّل الفورم لوضع التعديل
+            'editing' => [
+                'id' => $purchase->id,
+                'number' => $purchase->number,
+                'supplierId' => $purchase->supplier_id,
+                'warehouseId' => $purchase->warehouse_id,
+                'date' => $purchase->date->toDateString(),
+                'dueDate' => $purchase->due_date?->toDateString(),
+                'currency' => $purchase->currency,
+                'exchangeRate' => (float) $purchase->exchange_rate,
+                'discount' => (float) $purchase->discount,
+                'shippingCost' => (float) $purchase->shipping_cost,
+                'customsCost' => (float) $purchase->customs_cost,
+                'clearanceCost' => (float) $purchase->clearance_cost,
+                'notes' => $purchase->notes,
+                'items' => $purchase->items->map(fn ($item): array => [
+                    'product_id' => $item->product_id,
+                    'quantity' => (float) $item->quantity,
+                    'unit_price' => (float) $item->unit_price,
+                ])->all(),
+            ],
+            'breadcrumbs' => [
+                ['title' => 'لوحة التحكم', 'href' => route('erp.dashboard')],
+                ['title' => 'المشتريات', 'href' => route('purchases.index')],
+                ['title' => $purchase->number, 'href' => route('purchases.show', $purchase)],
+                ['title' => 'تعديل', 'href' => route('purchases.edit', $purchase)],
+            ],
+        ]);
+    }
+
+    public function update(UpdatePurchaseInvoiceRequest $request, Invoice $purchase): RedirectResponse
+    {
+        abort_unless($purchase->type === Invoice::TYPE_PURCHASE, 404);
+
+        $this->amendments->updatePurchase(
+            $purchase,
+            $request->safe()->except(['attachment', 'reason']),
+            $request->user(),
+            $request->string('reason')->toString(),
+        );
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'اتعدّلت فاتورة الشراء '.$purchase->number.' واتظبطت الكميات والتكاليف.',
+        ]);
+
+        return redirect()->route('purchases.show', $purchase);
+    }
+
+    public function cancel(CancelInvoiceRequest $request, Invoice $purchase): RedirectResponse
+    {
+        abort_unless($purchase->type === Invoice::TYPE_PURCHASE, 404);
+
+        $this->amendments->cancel($purchase, $request->user(), $request->string('reason')->toString());
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'اتلغت فاتورة الشراء '.$purchase->number.' واترجعت كمياتها من المخزن.',
+        ]);
+
+        return redirect()->route('purchases.show', $purchase);
+    }
+
     public function show(Invoice $purchase): Response
     {
         abort_unless($purchase->type === Invoice::TYPE_PURCHASE, 404);
@@ -102,6 +190,12 @@ class PurchaseInvoiceController extends Controller
             'pdfUrl' => $this->signedPdfUrl($purchase),
             'summary' => $this->summaries->forInvoice($purchase),
             'whatsappText' => $this->share->message($purchase),
+            'amendments' => [
+                'count' => $this->amendments->amendmentCount($purchase),
+                'history' => $this->amendments->history($purchase),
+                'editable' => $this->amendments->isEditable($purchase),
+                'blockedReason' => $this->amendments->blockReason($purchase),
+            ],
             'breadcrumbs' => [
                 ['title' => 'لوحة التحكم', 'href' => route('erp.dashboard')],
                 ['title' => 'المشتريات', 'href' => route('purchases.index')],

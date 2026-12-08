@@ -59,6 +59,30 @@ type Prefill = {
     items: { product_id: number; quantity: number; unit_price: number }[];
 };
 
+/**
+ * الفورم في وضع **تعديل فاتورة مؤكّدة**.
+ *
+ * نفس الشاشة بالظبط، متملّية بأرقام الفاتورة، وزيادة خانة سبب
+ * التعديل. شاشة تانية للتعديل كانت هتفرق عن الأصلية مع أول حقل
+ * بيتزوّد، واللي بيعدّل بيلاقي فورم مش اللي بيعرفه.
+ */
+type Editing = {
+    id: number;
+    number: string;
+    customerId: number;
+    warehouseId: number;
+    date: string;
+    dueDate: string | null;
+    discount: number;
+    notes: string | null;
+    items: {
+        product_id: number;
+        quantity: number;
+        unit_price: number;
+        discount: number;
+    }[];
+};
+
 const props = defineProps<{
     customers: CustomerOption[];
     warehouses: { id: number; name: string }[];
@@ -66,6 +90,7 @@ const props = defineProps<{
     vatRate: number;
     today: string;
     prefill?: Prefill;
+    editing?: Editing;
     breadcrumbs: BreadcrumbItem[];
 }>();
 
@@ -110,25 +135,37 @@ type Line = {
 };
 
 const form = useForm({
-    customer_id: props.prefill?.customerId ?? ('' as number | ''),
+    customer_id:
+        props.editing?.customerId ??
+        props.prefill?.customerId ??
+        ('' as number | ''),
     warehouse_id:
+        props.editing?.warehouseId ??
         props.prefill?.warehouseId ??
         props.warehouses[0]?.id ??
         ('' as number | ''),
-    date: props.today,
-    due_date: '',
-    discount: 0 as number | string,
-    notes: '',
+    date: props.editing?.date ?? props.today,
+    due_date: props.editing?.dueDate ?? '',
+    discount: (props.editing?.discount ?? 0) as number | string,
+    notes: props.editing?.notes ?? '',
     // بيتبعت مع الحفظ عشان الطلب يتعلّم «اتحوّل» والحجز يتفكّ
     preparation_order_id: props.prefill?.preparationOrderId ?? null,
-    items: (props.prefill?.items.map((item) => ({
+    /** سبب التعديل — إجباري في وضع التعديل بس */
+    reason: '',
+    items: (props.editing?.items.map((item) => ({
         product_id: item.product_id,
         quantity: item.quantity,
         unit_price: item.unit_price,
-        discount: 0,
-    })) ?? [
-        { product_id: '', quantity: 1, unit_price: '', discount: 0 },
-    ]) as Line[],
+        discount: item.discount,
+    })) ??
+        props.prefill?.items.map((item) => ({
+            product_id: item.product_id,
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+            discount: 0,
+        })) ?? [
+            { product_id: '', quantity: 1, unit_price: '', discount: 0 },
+        ]) as Line[],
 });
 
 const selectedCustomer = computed(
@@ -292,11 +329,25 @@ function submit() {
         return;
     }
 
-    form.transform((data) => ({
+    const payload = form.transform((data) => ({
         ...data,
         due_date: data.due_date === '' ? null : data.due_date,
         items: data.items.filter((line) => line.product_id !== ''),
-    })).post('/sales', { preserveScroll: true });
+    }));
+
+    /*
+     * التعديل بيروح على نفس الفاتورة بـ PUT.
+     *
+     * الكميات القديمة بترجع والجديدة بتتخصم في معاملة واحدة على
+     * السيرفر، فالفورم مش محتاج يعمل أي حساب فروق.
+     */
+    if (props.editing) {
+        payload.put(`/sales/${props.editing.id}`, { preserveScroll: true });
+
+        return;
+    }
+
+    payload.post('/sales', { preserveScroll: true });
 }
 
 const SELECT_CLASS =
@@ -304,7 +355,7 @@ const SELECT_CLASS =
 </script>
 
 <template>
-    <Head title="فاتورة بيع جديدة" />
+    <Head :title="editing ? `تعديل ${editing.number}` : 'فاتورة بيع جديدة'" />
 
     <div v-if="missing.length" class="flex flex-1 flex-col gap-5 p-4 md:p-6">
         <PageHeader
@@ -335,18 +386,22 @@ const SELECT_CLASS =
     >
         <PageHeader
             :title="
-                prefill
-                    ? `فاتورة بيع من طلب ${prefill.orderNumber}`
-                    : 'فاتورة بيع جديدة'
+                editing
+                    ? `تعديل فاتورة ${editing.number}`
+                    : prefill
+                      ? `فاتورة بيع من طلب ${prefill.orderNumber}`
+                      : 'فاتورة بيع جديدة'
             "
             :description="
-                prefill
-                    ? 'البنود والأسعار متملّية من الطلب — الحفظ بيعلّمه إنه اتحوّل ويفكّ الحجز'
-                    : 'اختر التاجر والمخزن وأضف الأصناف — الأسعار بتتملا حسب شريحة التاجر'
+                editing
+                    ? 'الحفظ بيرجّع كميات الفاتورة القديمة ويخصم الجديدة في خطوة واحدة — والرقم بيفضل زي ما هو'
+                    : prefill
+                      ? 'البنود والأسعار متملّية من الطلب — الحفظ بيعلّمه إنه اتحوّل ويفكّ الحجز'
+                      : 'اختر التاجر والمخزن وأضف الأصناف — الأسعار بتتملا حسب شريحة التاجر'
             "
         >
-            <!-- مسح فاتورة مالوش معنى لما الفورم جاي من طلب تحضير -->
-            <template v-if="aiEnabled && !prefill" #actions>
+            <!-- مسح فاتورة مالوش معنى في التعديل ولا جاي من طلب تحضير -->
+            <template v-if="aiEnabled && !prefill && !editing" #actions>
                 <ScanInvoiceDialog type="sale" />
             </template>
         </PageHeader>
@@ -765,14 +820,40 @@ const SELECT_CLASS =
             </div>
         </SectionCard>
 
+        <!--
+            سبب التعديل — إجباري.
+
+            الفاتورة المؤكّدة أرقامها ممكن تكون اتطبعت أو اتبعتت، فأي
+            تغيير فيها لازم يبقى معاه سطر بيقول حصل ليه. ده أول حاجة
+            بتتسأل لما حد يلاقي إجمالي اتغيّر بعد شهور.
+        -->
+        <SectionCard v-if="editing" title="سبب التعديل">
+            <div class="space-y-2">
+                <Label for="reason">ليه بتعدّل الفاتورة دي؟</Label>
+                <Input
+                    id="reason"
+                    v-model="form.reason"
+                    placeholder="مثلاً: الكمية اتكتبت غلط في السطر التاني"
+                    data-test="amend-reason"
+                />
+                <InputError :message="form.errors.reason" />
+                <p class="text-xs text-muted-foreground">
+                    بيتسجّل على الفاتورة وفي سجل النشاط، وبيوصل تنبيه للمدير.
+                </p>
+            </div>
+        </SectionCard>
+
         <div class="flex justify-end gap-2">
+            <Button v-if="editing" variant="outline" type="button" as-child>
+                <a :href="`/sales/${editing.id}`">رجوع من غير حفظ</a>
+            </Button>
             <Button
                 type="submit"
                 :disabled="form.processing"
                 data-test="save-invoice"
             >
                 <Spinner v-if="form.processing" />
-                حفظ الفاتورة
+                {{ editing ? 'احفظ التعديل' : 'حفظ الفاتورة' }}
             </Button>
         </div>
     </form>

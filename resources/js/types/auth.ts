@@ -20,6 +20,8 @@ export type ErpAbilities = {
     manageUsers: boolean;
     managePreparationOrders: boolean;
     writeStockDocuments: boolean;
+    editConfirmedInvoice: boolean;
+    cancelInvoice: boolean;
 };
 
 export type Auth = {

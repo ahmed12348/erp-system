@@ -19,7 +19,8 @@ use Illuminate\Validation\ValidationException;
 class EtaService
 {
     /** الحالات اللي ينفع نبعت منها */
-    private const SENDABLE = [null, Invoice::ETA_PENDING, Invoice::ETA_REJECTED];
+    /** نفس تعريف الموديل — مصدر واحد مع تعديل الفاتورة */
+    private const SENDABLE = Invoice::ETA_UNSENT;
 
     /**
      * أنواع المستندات في المنظومة.

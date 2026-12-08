@@ -42,6 +42,8 @@ trait HasErpRole
             'manageUsers' => $this->allows(ErpAbility::ManageUsers),
             'managePreparationOrders' => $this->allows(ErpAbility::ManagePreparationOrders),
             'writeStockDocuments' => $this->allows(ErpAbility::WriteStockDocuments),
+            'editConfirmedInvoice' => $this->allows(ErpAbility::EditConfirmedInvoice),
+            'cancelInvoice' => $this->allows(ErpAbility::CancelInvoice),
         ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Invoice;
 use App\Models\Product;
 use App\Models\StockMovement;
 use Illuminate\Support\Facades\DB;
@@ -124,5 +125,158 @@ class CostingService
         return (float) DB::table('stock_movements')
             ->where('product_id', $productId)
             ->sum('quantity');
+    }
+
+    /**
+     * بيعيد تشغيل تاريخ حركات الأصناف ويحسب المتوسط من الأول.
+     *
+     * **ليه ده موجود**: المعادلة تراكمية — كل متوسط مبني على اللي
+     * قبله. فأي حركة بتتشال أو بتتغيّر من نص التاريخ بتخلّي كل
+     * المتوسطات اللي بعدها غلط، والمزج للأمام مابيصلّحش ده: الرقم
+     * الغلط بيفضل متحوّش في البسط.
+     *
+     * بيتنادى من مكانين:
+     *
+     *  - `erp:recompute-costs` — لإصلاح بيانات قديمة أو حركات اتعدّلت
+     *    من برّه النظام.
+     *  - **تعديل أو إلغاء فاتورة مؤكّدة** — جوه نفس المعاملة، على
+     *    الأصناف اللي اتمسّت بس. من غيره فاتورة اتعدّلت بعد شحنة
+     *    جديدة بتسيب متوسط غلط للأبد.
+     *
+     * `unit_cost` المكتوبة على الحركات ما بتتغيّرش: دي أرقام على
+     * مستندات اتطبعت واتشافت. اللي بيتكتب هو `average_cost_after`
+     * و`products.average_cost`.
+     *
+     * @param  array<int, int>|null  $productIds  null = كل الأصناف
+     * @return array<int, array{name: string, from: float, to: float}> اللي متوسطه اتغيّر
+     */
+    public function replay(?array $productIds = null, bool $dry = false): array
+    {
+        $products = Product::query()
+            ->when($productIds !== null, fn ($query) => $query->whereIn('id', $productIds ?? []))
+            ->orderBy('id')
+            ->get(['id', 'name', 'average_cost', 'purchase_price']);
+
+        if ($products->isEmpty()) {
+            return [];
+        }
+
+        $returnIds = $this->purchaseReturnIds();
+        $changed = [];
+
+        foreach ($products as $product) {
+            $average = $this->replayProduct($product, $returnIds, $dry);
+            $before = (float) $product->average_cost;
+
+            if (abs($average - $before) < 1e-9) {
+                continue;
+            }
+
+            $changed[$product->id] = [
+                'name' => $product->name,
+                'from' => $before,
+                'to' => $average,
+            ];
+
+            if (! $dry) {
+                DB::table('products')
+                    ->where('id', $product->id)
+                    ->update(['average_cost' => $average]);
+            }
+        }
+
+        return $changed;
+    }
+
+    /**
+     * تاريخ صنف واحد — بالترتيب (تاريخ ثم رقم الحركة).
+     *
+     * @param  array<int, bool>  $returnIds
+     */
+    private function replayProduct(Product $product, array $returnIds, bool $dry): float
+    {
+        $movements = DB::table('stock_movements')
+            ->where('product_id', $product->id)
+            ->orderBy('date')
+            ->orderBy('id')
+            ->get(['id', 'quantity', 'unit_cost', 'reference_type', 'reference_id'])
+            // مصفوفات مش كائنات — الصفوف دي مالهاش شكل معروف للمحلّل
+            ->map(fn (object $row): array => (array) $row);
+
+        $balance = 0.0;
+        $average = 0.0;
+        $fallback = (float) $product->purchase_price;
+
+        foreach ($movements as $movement) {
+            $quantity = (float) $movement['quantity'];
+            $average = $this->blend(
+                $balance,
+                $average,
+                $quantity,
+                $this->replayCost($movement, $average, $returnIds, $fallback),
+            );
+            $balance += $quantity;
+
+            if (! $dry) {
+                DB::table('stock_movements')
+                    ->where('id', $movement['id'])
+                    ->update(['average_cost_after' => $average]);
+            }
+        }
+
+        return $average;
+    }
+
+    /**
+     * تكلفة الحركة دي وهي بتتعاد.
+     *
+     * @param  array<string, mixed>  $movement
+     * @param  array<int, bool>  $returnIds
+     * @param  float  $fallback  تكلفة الشراء المكتوبة على الصنف — آخر ملاذ
+     */
+    private function replayCost(array $movement, float $average, array $returnIds, float $fallback): float
+    {
+        $quantity = (float) $movement['quantity'];
+        $written = $movement['unit_cost'] === null ? null : (float) $movement['unit_cost'];
+
+        /*
+         * وارد: تكلفته الواصلة مكتوبة عليه.
+         *
+         * ولو مش مكتوبة (بيانات اتدخّلت بالإيد أو من استيراد قديم)،
+         * بنرجع للمتوسط الجاري، وبعدين لتكلفة الشراء المكتوبة على
+         * الصنف. من غير الملجأ الأخير ده، مخزن كامل بحركات من غير
+         * تكلفة كان هيطلع تقييمه صفر — وكل بيعة فيه ربح 100%.
+         */
+        if ($quantity > 0) {
+            return $written ?? ($average > 0 ? $average : $fallback);
+        }
+
+        /*
+         * المنصرف بالمتوسط الجاري وقتها. التكلفة المكتوبة على حركات
+         * البيع القديمة كانت آخر سعر شراء، وهي بالظبط الرقم اللي
+         * بنصلّحه — فمانقراهاش.
+         *
+         * ومرتجع الشراء استثناء: بيطلّع البضاعة بتكلفة شرائها هي،
+         * عشان اللي فاضل يرجع لتكلفته الحقيقية مش يفضل على متوسط
+         * شحنة اترجّعت.
+         */
+        $isPurchaseReturn = $movement['reference_type'] === Invoice::class
+            && isset($returnIds[(int) $movement['reference_id']]);
+
+        return $isPurchaseReturn && $written !== null ? $written : $average;
+    }
+
+    /**
+     * أرقام فواتير مرتجع الشراء — مفهرسة عشان الفحص يبقى بالمفتاح.
+     *
+     * @return array<int, bool>
+     */
+    private function purchaseReturnIds(): array
+    {
+        return Invoice::query()
+            ->where('type', Invoice::TYPE_PURCHASE_RETURN)
+            ->pluck('id')
+            ->mapWithKeys(fn ($id): array => [(int) $id => true])
+            ->all();
     }
 }

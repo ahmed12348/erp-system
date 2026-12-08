@@ -151,6 +151,91 @@ class InvoiceService
     }
 
     /**
+     * بيعيد كتابة بنود فاتورة بيع مؤكّدة على نفس السجل.
+     *
+     * بتتنادى من `InvoiceAmendmentService` **جوه معاملة** وبعد ما
+     * الحركات والبنود القدام اتشالوا. يعني فحص الرصيد هنا بيشوف
+     * البضاعة وقد رجعت — وده المقصود: فاتورة صفّرت المخزن تقدر
+     * تتعدّل لنفس الكمية.
+     *
+     * الرقم والحالة وتاريخ الإنشاء ما بيتلمسوش: دي نفس الفاتورة
+     * اتصحّحت، مش فاتورة جديدة.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function rewriteSale(Invoice $invoice, array $data, User $user): Invoice
+    {
+        $customer = Customer::findOrFail($data['customer_id']);
+        $warehouseId = (int) $data['warehouse_id'];
+
+        $lines = $this->buildLines($data['items']);
+        $this->assertStockIsAvailable($lines, $warehouseId);
+
+        $subtotal = round(array_sum(array_column($lines, 'total')), 2);
+        $discount = round((float) ($data['discount'] ?? 0), 2);
+
+        if ($discount > $subtotal) {
+            throw ValidationException::withMessages([
+                'discount' => 'الخصم ماينفعش يزيد عن إجمالي البنود.',
+            ]);
+        }
+
+        $taxable = $subtotal - $discount;
+        $tax = round($taxable * self::VAT_RATE, 2);
+
+        $invoice->forceFill([
+            'customer_id' => $customer->id,
+            'warehouse_id' => $warehouseId,
+            // المندوب بيتبع التاجر — لو التاجر اتغيّر، العمولة بتتبعه
+            'sales_rep_id' => $customer->sales_rep_id,
+            'date' => $data['date'],
+            'due_date' => $data['due_date'] ?? Carbon::parse($data['date'])->addDays(30)->toDateString(),
+            'subtotal' => $subtotal,
+            'discount' => $discount,
+            'tax' => $tax,
+            'total' => round($taxable + $tax, 2),
+            'notes' => $data['notes'] ?? null,
+        ])->save();
+
+        foreach ($lines as $line) {
+            $invoice->items()->create([
+                'product_id' => $line['product']->id,
+                'quantity' => $line['quantity'],
+                'unit_price' => $line['unit_price'],
+                'discount' => $line['discount'],
+                'total' => $line['total'],
+            ]);
+
+            $this->recordMovement(
+                $invoice,
+                $line['product'],
+                $warehouseId,
+                StockMovement::TYPE_OUT,
+                -$line['quantity'],
+                null,
+                'صرف بفاتورة مبيعات '.$invoice->number.' (بعد تعديل)',
+            );
+        }
+
+        $productIds = array_map(fn (array $line): int => $line['product']->id, $lines);
+
+        DB::afterCommit(fn () => app(StockAlertService::class)->check($productIds));
+
+        /*
+         * البيع تحت التكلفة بيتفحص تاني بعد التعديل: السعر الجديد
+         * ممكن يكون هو اللي نزل تحت التكلفة، والتحذير القديم كان على
+         * أرقام مابقتش موجودة.
+         */
+        $flagged = $this->belowCost->linesBelowCost($lines);
+
+        if ($flagged !== []) {
+            $this->belowCost->record($invoice, $flagged);
+        }
+
+        return $invoice;
+    }
+
+    /**
      * الطلب اللي الفاتورة دي بتنفّذه — مقفول للتعديل لحد ما المعاملة تخلص.
      *
      * `lockForUpdate` عشان طلبين في نفس اللحظة ما يتحوّلوش لفاتورتين
