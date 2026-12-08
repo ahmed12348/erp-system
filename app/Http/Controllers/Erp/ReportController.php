@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Erp;
 
 use App\Http\Controllers\Controller;
 use App\Models\CompanyProfile;
+use App\Models\Customer;
 use App\Models\Invoice;
+use App\Models\Supplier;
 use App\Services\ExpenseService;
 use App\Services\ExportBuilder;
+use App\Services\PriceReportService;
 use App\Services\ReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -18,6 +21,7 @@ class ReportController extends Controller
     public function __construct(
         private readonly ReportService $reports,
         private readonly ExpenseService $expenses,
+        private readonly PriceReportService $prices,
     ) {}
 
     public function index(Request $request): Response
@@ -29,6 +33,7 @@ class ReportController extends Controller
             'filters' => $filters,
             'data' => $this->build($filters),
             'reports' => $this->reportOptions(),
+            'parties' => $this->partyOptions($filters['report']),
             'breadcrumbs' => [
                 ['title' => 'لوحة التحكم', 'href' => route('erp.dashboard')],
                 ['title' => 'التقارير', 'href' => route('reports.index')],
@@ -53,7 +58,7 @@ class ReportController extends Controller
     /**
      * فلاتر التقرير بعد التحقق منها — بيقراها التحميل كمان.
      *
-     * @return array{report: string, from: string, to: string, groupBy: string, search: string|null}
+     * @return array{report: string, from: string, to: string, groupBy: string, search: string|null, customerId: int|null, supplierId: int|null}
      */
     public function filtersFor(Request $request): array
     {
@@ -61,7 +66,7 @@ class ReportController extends Controller
     }
 
     /**
-     * @return array{report: string, from: string, to: string, groupBy: string, search: string|null}
+     * @return array{report: string, from: string, to: string, groupBy: string, search: string|null, customerId: int|null, supplierId: int|null}
      */
     private function params(Request $request): array
     {
@@ -79,6 +84,46 @@ class ReportController extends Controller
             'to' => $request->query('to', Carbon::today()->toDateString()),
             'groupBy' => $request->query('groupBy') === 'month' ? 'month' : 'day',
             'search' => filled($search) ? trim((string) $search) : null,
+            // فلاتر الأطراف — تقارير الأسعار بس هي اللي بتقراها
+            'customerId' => $this->id($request->query('customerId')),
+            'supplierId' => $this->id($request->query('supplierId')),
+        ];
+    }
+
+    /** رقم الطرف من الرابط — الفاضي والصفر والنص بيبقوا «مفيش فلتر» */
+    private function id(mixed $value): ?int
+    {
+        return filled($value) && ctype_digit((string) $value) && (int) $value > 0
+            ? (int) $value
+            : null;
+    }
+
+    /**
+     * قوايم التجار والموردين للمنتقيات.
+     *
+     * بتتبعت لتقارير الأسعار بس: التقارير التانية مالهاش فلتر طرف،
+     * وتحميل كل التجار والموردين مع كل تقرير بيكبّر الصفحة من غير
+     * داعي.
+     *
+     * @return array{customers: array<int, array{value: int, label: string}>, suppliers: array<int, array{value: int, label: string}>}|null
+     */
+    private function partyOptions(string $report): ?array
+    {
+        if (! in_array($report, ExportBuilder::PRODUCT_SEARCH_REPORTS, true)) {
+            return null;
+        }
+
+        return [
+            'customers' => Customer::query()->orderBy('name')->get(['id', 'name'])
+                ->map(fn (Customer $customer): array => [
+                    'value' => $customer->id,
+                    'label' => $customer->name,
+                ])->values()->all(),
+            'suppliers' => Supplier::query()->orderBy('name')->get(['id', 'name'])
+                ->map(fn (Supplier $supplier): array => [
+                    'value' => $supplier->id,
+                    'label' => $supplier->name,
+                ])->values()->all(),
         ];
     }
 
@@ -88,7 +133,7 @@ class ReportController extends Controller
      * مشتركة بين الشاشة وصفحة الطباعة والتحميل — نفس الخدمة ونفس
      * الفلاتر، فالتلاتة بيقولوا نفس الأرقام.
      *
-     * @param  array{report: string, from: string, to: string, groupBy: string, search: string|null}  $filters
+     * @param  array{report: string, from: string, to: string, groupBy: string, search: string|null, customerId: int|null, supplierId: int|null}  $filters
      * @return array<string, mixed>
      */
     public function build(array $filters): array
@@ -96,6 +141,19 @@ class ReportController extends Controller
         ['report' => $report, 'from' => $from, 'to' => $to, 'search' => $search] = $filters;
 
         return match ($report) {
+            /*
+             * تقارير الأسعار لقطة لحظية، فالبحث فيها بالصنف مش برقم
+             * الفاتورة — سطورها أصناف، واللي بيدوّر بيكتب «ماسورة».
+             */
+            'last_prices' => $this->prices->lastPrices(
+                $search,
+                $filters['customerId'],
+                $filters['supplierId'],
+            ),
+            'supplier_prices' => $this->prices->supplierComparison(
+                $search,
+                $filters['supplierId'],
+            ),
             'product' => ['rows' => $this->reports->salesByProduct($from, $to, 100, $search)],
             'customer' => ['rows' => $this->reports->salesByCustomer($from, $to, $search)],
             'inventory' => $this->reports->inventoryValuation($search),

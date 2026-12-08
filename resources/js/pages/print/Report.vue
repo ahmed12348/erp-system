@@ -11,6 +11,8 @@ const props = defineProps<{
         to: string;
         groupBy: string;
         search: string | null;
+        customerId: number | null;
+        supplierId: number | null;
     };
     data: Record<string, unknown>;
     printedAt: string;
@@ -23,6 +25,8 @@ const TITLES: Record<string, string> = {
     product: 'تقرير المبيعات حسب الصنف',
     customer: 'تقرير المبيعات حسب التاجر',
     inventory: 'تقرير تقييم المخزون',
+    last_prices: 'آخر الأسعار',
+    supplier_prices: 'مقارنة أسعار الموردين',
 };
 
 /*
@@ -31,14 +35,25 @@ const TITLES: Record<string, string> = {
  * من غير كده حد بيستلم تقرير فيه فاتورة واحدة بيحسبه كل مبيعات الفترة.
  */
 const subtitle = (() => {
-    const period =
-        props.report === 'inventory'
-            ? 'الأرصدة كما هي بتاريخ الطباعة'
-            : `الفترة من ${formatDate(props.filters.from)} إلى ${formatDate(props.filters.to)}`;
+    const isPrice =
+        props.report === 'last_prices' || props.report === 'supplier_prices';
 
-    return props.filters.search
-        ? `${period} · رقم الفاتورة: ${props.filters.search}`
-        : period;
+    let period = `الفترة من ${formatDate(props.filters.from)} إلى ${formatDate(props.filters.to)}`;
+
+    if (props.report === 'inventory') {
+        period = 'الأرصدة كما هي بتاريخ الطباعة';
+    } else if (isPrice) {
+        period = 'آخر الأسعار المسجّلة حتى تاريخ الطباعة';
+    }
+
+    if (!props.filters.search) {
+        return period;
+    }
+
+    // البحث في تقارير الأسعار بالصنف، وفي الباقي برقم الفاتورة
+    const label = isPrice ? 'الصنف' : 'رقم الفاتورة';
+
+    return `${period} · ${label}: ${props.filters.search}`;
 })();
 </script>
 

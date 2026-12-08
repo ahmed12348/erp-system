@@ -6,6 +6,7 @@ use App\Enums\ErpRole;
 use App\Mcp\Tools\BestCustomers;
 use App\Mcp\Tools\InvoiceLookup;
 use App\Mcp\Tools\PartyInfo;
+use App\Mcp\Tools\ProductPriceHistory;
 use App\Mcp\Tools\RecentInvoices;
 use App\Mcp\Tools\RecentReturns;
 use App\Mcp\Tools\RepsComparison;
@@ -96,6 +97,12 @@ class SalesAgent extends Agent
             InvoiceLookup::class,
             RecentReturns::class,
             ReturnDetails::class,
+            /*
+             * «بعتله ده بكام المرة اللي فاتت؟» — السؤال اللي بيتسأل
+             * قبل كل تسعيرة. من غير الأداة دي الرد بيبقى تخمين،
+             * والتخمين بيعمل سعرين مختلفين لنفس التاجر في أسبوع.
+             */
+            ProductPriceHistory::class,
         ];
     }
 

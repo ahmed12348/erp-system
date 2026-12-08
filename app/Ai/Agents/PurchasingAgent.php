@@ -3,10 +3,12 @@
 namespace App\Ai\Agents;
 
 use App\Enums\ErpRole;
+use App\Mcp\Tools\CheapestSupplier;
 use App\Mcp\Tools\ForecastNeeds;
 use App\Mcp\Tools\InvoiceLookup;
 use App\Mcp\Tools\LowStockProducts;
 use App\Mcp\Tools\PartyInfo;
+use App\Mcp\Tools\ProductPriceHistory;
 use App\Mcp\Tools\PurchasesSummary;
 use App\Mcp\Tools\RecentInvoices;
 use App\Mcp\Tools\RecentReturns;
@@ -90,6 +92,13 @@ class PurchasingAgent extends Agent
             PartyInfo::class,
             TopPayables::class,
             RecentReturns::class,
+            /*
+             * المقارنة بالتكلفة الواصلة — دي اللي بترد على «أرخص مورد
+             * للماسورة مين؟». السعر المكتوب لوحده بيقول إجابة غلط لما
+             * شحن مورد يكون أغلى من التاني.
+             */
+            CheapestSupplier::class,
+            ProductPriceHistory::class,
         ];
     }
 

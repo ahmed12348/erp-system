@@ -377,6 +377,341 @@ const STATUS_TONE: Record<string, string> = {
             </tbody>
         </template>
 
+        <!--
+            آخر الأسعار — الصنف في سطر، وأطرافه تحته.
+
+            الأطراف مفتوحة دايمًا مش بالضغط: التقرير ده بيتقرا سطر
+            سطر، واللي فاتحه عايز يشوف كل الأسعار مرة واحدة مش يفتح
+            صنف ورا صنف.
+        -->
+        <template v-else-if="report === 'last_prices'">
+            <thead
+                :class="
+                    print
+                        ? ''
+                        : 'border-b border-border text-xs text-muted-foreground'
+                "
+            >
+                <tr>
+                    <th :class="head">الصنف / الطرف</th>
+                    <th :class="head">النوع</th>
+                    <th :class="head">السعر</th>
+                    <th :class="head">بالجنيه</th>
+                    <th :class="head">آخر تعامل</th>
+                </tr>
+            </thead>
+            <tbody :class="print ? '' : 'divide-y divide-border'">
+                <template v-for="row in data.rows as any[]" :key="row.id">
+                    <tr :class="print ? 'font-semibold' : 'bg-muted/40'">
+                        <td :class="cell" class="font-semibold">
+                            {{ row.name }}
+                            <span class="text-xs text-muted-foreground">
+                                {{ row.sku }}
+                            </span>
+                        </td>
+                        <td :class="cell" class="text-xs text-muted-foreground">
+                            {{ row.traders }} تاجر · {{ row.suppliersCount }}
+                            مورد
+                        </td>
+                        <td :class="cell" class="text-xs text-muted-foreground">
+                            آخر بيع
+                        </td>
+                        <td :class="cell" class="font-semibold tabular-nums">
+                            {{
+                                row.lastSale === null
+                                    ? '—'
+                                    : formatMoney(row.lastSale)
+                            }}
+                        </td>
+                        <td :class="cell" class="tabular-nums">
+                            <span class="text-xs text-muted-foreground">
+                                آخر شراء
+                            </span>
+                            {{
+                                row.lastPurchase === null
+                                    ? '—'
+                                    : formatMoney(row.lastPurchase)
+                            }}
+                        </td>
+                    </tr>
+
+                    <tr
+                        v-for="party in row.parties"
+                        :key="`${row.id}-${party.type}-${party.partyId}`"
+                        :data-test="`price-${row.sku}-${party.type}-${party.partyId}`"
+                    >
+                        <td :class="cell" class="ps-9">{{ party.party }}</td>
+                        <td :class="cell">
+                            <span
+                                :class="
+                                    print
+                                        ? ''
+                                        : party.type === 'sale'
+                                          ? 'text-status-good'
+                                          : 'text-muted-foreground'
+                                "
+                            >
+                                {{ party.type === 'sale' ? 'بيع' : 'شراء' }}
+                            </span>
+                        </td>
+                        <!--
+                            السعر بعملته والمقابل بالجنيه في عمودين:
+                            الشراء بالدولار والبيع بالجنيه على نفس
+                            الورقة، ورقم من غير عملته بيتقارن غلط.
+                        -->
+                        <td :class="cell" class="font-medium tabular-nums">
+                            {{ formatMoney(party.price, party.currency, 2) }}
+                        </td>
+                        <td :class="cell" class="tabular-nums">
+                            {{ formatMoney(party.priceEgp, 'EGP', 2) }}
+                        </td>
+                        <td :class="cell" class="whitespace-nowrap">
+                            <span class="tabular-nums">
+                                {{ formatDateShort(party.date) }}
+                            </span>
+                            <Link
+                                v-if="!print"
+                                :href="party.link"
+                                class="ms-2 text-muted-foreground tabular-nums hover:underline"
+                            >
+                                {{ party.number }}
+                            </Link>
+                            <span v-else class="ms-2 tabular-nums">
+                                {{ party.number }}
+                            </span>
+                        </td>
+                    </tr>
+                </template>
+            </tbody>
+        </template>
+
+        <!--
+            مقارنة أسعار الموردين — الأرخص واصل بالجنيه بيتصدّر.
+
+            سطر المورد بيتفتح على تاريخ شرائه: اتجاه السعر مع الوقت
+            هو اللي بيقول هل المورد بيغلى علينا بالتدريج ولا لأ،
+            وآخر سعر لوحده مابيقولش ده.
+        -->
+        <template v-else-if="report === 'supplier_prices'">
+            <thead
+                :class="
+                    print
+                        ? ''
+                        : 'border-b border-border text-xs text-muted-foreground'
+                "
+            >
+                <tr>
+                    <th :class="head">الصنف / المورد</th>
+                    <th :class="head">آخر سعر</th>
+                    <th :class="head">سعر الصرف</th>
+                    <th :class="head">التكلفة الواصلة</th>
+                    <th :class="head">متوسط الواصل</th>
+                    <th :class="head">آخر فاتورة</th>
+                </tr>
+            </thead>
+            <tbody :class="print ? '' : 'divide-y divide-border'">
+                <template v-for="row in data.rows as any[]" :key="row.id">
+                    <tr :class="print ? 'font-semibold' : 'bg-muted/40'">
+                        <td :class="cell" class="font-semibold">
+                            {{ row.name }}
+                            <span class="text-xs text-muted-foreground">
+                                {{ row.sku }}
+                            </span>
+                        </td>
+                        <td
+                            :class="cell"
+                            colspan="2"
+                            class="text-xs text-muted-foreground"
+                        >
+                            الأرخص: {{ row.cheapestName }}
+                        </td>
+                        <td :class="cell" class="font-semibold tabular-nums">
+                            {{ formatMoney(row.cheapestLanded, 'EGP', 2) }}
+                        </td>
+                        <td
+                            :class="cell"
+                            colspan="2"
+                            class="text-xs text-muted-foreground"
+                        >
+                            <!-- فرق الأرخص عن الأغلى: هل المقارنة تستاهل مكالمة -->
+                            <span v-if="row.spread > 0">
+                                فرق {{ formatMoney(row.spread, 'EGP', 2) }}
+                                للوحدة
+                            </span>
+                        </td>
+                    </tr>
+
+                    <template
+                        v-for="supplier in row.suppliers"
+                        :key="`${row.id}-${supplier.id}`"
+                    >
+                        <tr
+                            :class="
+                                print
+                                    ? ''
+                                    : 'cursor-pointer transition-colors hover:bg-accent/60'
+                            "
+                            :data-test="`supplier-price-${row.sku}-${supplier.id}`"
+                            @click="toggle(`${row.id}-${supplier.id}`)"
+                        >
+                            <td :class="cell" class="ps-9">
+                                <span class="flex items-center gap-1.5">
+                                    <component
+                                        :is="
+                                            expanded.has(
+                                                `${row.id}-${supplier.id}`,
+                                            )
+                                                ? ChevronDown
+                                                : ChevronLeft
+                                        "
+                                        v-if="!print"
+                                        class="size-3.5 text-muted-foreground"
+                                    />
+                                    {{ supplier.name }}
+                                    <span
+                                        v-if="supplier.cheapest"
+                                        class="rounded bg-status-good/10 px-1.5 py-0.5 text-xs text-status-good"
+                                    >
+                                        الأرخص
+                                    </span>
+                                </span>
+                            </td>
+                            <td :class="cell" class="font-medium tabular-nums">
+                                {{
+                                    formatMoney(
+                                        supplier.lastPrice,
+                                        supplier.currency,
+                                        2,
+                                    )
+                                }}
+                            </td>
+                            <td :class="cell" class="tabular-nums">
+                                {{ formatNumber(supplier.rate, 2) }}
+                            </td>
+                            <td
+                                :class="cell"
+                                class="font-semibold tabular-nums"
+                            >
+                                {{ formatMoney(supplier.landed, 'EGP', 2) }}
+                                <!--
+                                    الرقم ده محسوب بالسعر × سعر الصرف من
+                                    غير مصاريف وصول متسجّلة، يعني **أقل
+                                    من الحقيقة** — ولو عدّى من غير علامة
+                                    المقارنة بتورّي مورد أرخص وهو مش أرخص.
+                                -->
+                                <span
+                                    v-if="supplier.estimated"
+                                    class="text-xs text-status-warning"
+                                    title="مفيش مصاريف وصول متسجّلة للشراء ده — الرقم ناقص"
+                                >
+                                    * تقديري
+                                </span>
+                            </td>
+                            <td :class="cell" class="tabular-nums">
+                                {{
+                                    formatMoney(
+                                        supplier.averageLanded,
+                                        'EGP',
+                                        2,
+                                    )
+                                }}
+                                <span class="text-xs text-muted-foreground">
+                                    ({{ supplier.orders }})
+                                </span>
+                            </td>
+                            <td :class="cell" class="whitespace-nowrap">
+                                <span class="tabular-nums">
+                                    {{ formatDateShort(supplier.date) }}
+                                </span>
+                                <Link
+                                    v-if="!print"
+                                    :href="supplier.link"
+                                    class="ms-2 text-muted-foreground tabular-nums hover:underline"
+                                >
+                                    {{ supplier.number }}
+                                </Link>
+                                <span v-else class="ms-2 tabular-nums">
+                                    {{ supplier.number }}
+                                </span>
+                            </td>
+                        </tr>
+
+                        <!-- تاريخ شراء المورد — الأحدث الأول -->
+                        <tr
+                            v-if="
+                                !print &&
+                                expanded.has(`${row.id}-${supplier.id}`)
+                            "
+                            :data-test="`supplier-history-${row.sku}-${supplier.id}`"
+                        >
+                            <td colspan="6" class="bg-muted/30 px-5 py-3">
+                                <ul class="space-y-1.5 text-xs">
+                                    <li
+                                        v-for="purchase in supplier.purchases"
+                                        :key="purchase.invoiceId"
+                                        class="flex items-center justify-between gap-4"
+                                    >
+                                        <Link
+                                            :href="purchase.link"
+                                            class="font-medium tabular-nums hover:underline"
+                                        >
+                                            {{ purchase.number }}
+                                        </Link>
+                                        <span
+                                            class="flex items-center gap-4 text-muted-foreground"
+                                        >
+                                            <span class="tabular-nums">
+                                                {{
+                                                    formatDateShort(
+                                                        purchase.date,
+                                                    )
+                                                }}
+                                            </span>
+                                            <span class="tabular-nums">
+                                                {{
+                                                    formatQuantity(
+                                                        purchase.quantity,
+                                                        row.unit,
+                                                    )
+                                                }}
+                                            </span>
+                                            <span class="tabular-nums">
+                                                {{
+                                                    formatMoney(
+                                                        purchase.price,
+                                                        purchase.currency,
+                                                        2,
+                                                    )
+                                                }}
+                                                ×
+                                                {{
+                                                    formatNumber(
+                                                        purchase.rate,
+                                                        2,
+                                                    )
+                                                }}
+                                            </span>
+                                            <span
+                                                class="font-semibold text-foreground tabular-nums"
+                                            >
+                                                {{
+                                                    formatMoney(
+                                                        purchase.landed,
+                                                        'EGP',
+                                                        2,
+                                                    )
+                                                }}
+                                            </span>
+                                        </span>
+                                    </li>
+                                </ul>
+                            </td>
+                        </tr>
+                    </template>
+                </template>
+            </tbody>
+        </template>
+
         <!-- تقييم المخزون -->
         <template v-else>
             <thead

@@ -133,6 +133,9 @@ class McpServerTest extends TestCase
             'purchases-summary',
             'supplier-balance',
             'top-payables',
+            // الأسعار
+            'cheapest-supplier',
+            'product-price-history',
             // الفواتير والمرتجعات
             'invoice-lookup',
             'recent-invoices',

@@ -30,10 +30,26 @@ class ExportBuilder
         'customer' => 'تقرير المبيعات بالتاجر',
         'inventory' => 'تقييم المخزون',
         'expenses' => 'تقرير المصروفات بالتصنيف',
+        'last_prices' => 'آخر الأسعار',
+        'supplier_prices' => 'مقارنة أسعار الموردين',
     ];
 
-    /** التقارير اللي مالهاش فترة — لقطة لحظية */
-    public const SNAPSHOT_REPORTS = ['inventory'];
+    /**
+     * التقارير اللي مالهاش فترة — لقطة لحظية.
+     *
+     * تقريرا الأسعار منهم عن قصد: «آخر سعر في الربع التالت» رقم تاني
+     * خالص عن «آخر سعر»، وخلط الاتنين بيخلّي اللي بيفاوض يقول رقم
+     * قديم وهو فاكره الحالي.
+     */
+    public const SNAPSHOT_REPORTS = ['inventory', 'last_prices', 'supplier_prices'];
+
+    /**
+     * التقارير اللي بتتفلتر بالصنف مش برقم الفاتورة.
+     *
+     * سطور التقارير دي أصناف، واللي بيدوّر فيها بيكتب «ماسورة» مش
+     * رقم فاتورة — فخانة البحث بتبدّل معناها ولافتتها معاها.
+     */
+    public const PRODUCT_SEARCH_REPORTS = ['last_prices', 'supplier_prices'];
 
     /** حالات الفاتورة بالعربي — زي ما الشاشة بتعرضها */
     private const STATUSES = [
@@ -53,8 +69,13 @@ class ExportBuilder
     /**
      * جدول تقرير.
      *
+     * سطور التقارير المتداخلة (المصروفات، وتقريرَي الأسعار) بتحمل
+     * مفتاح `_total` النصي جنب خاناتها المرقّمة — `pdf.table` بيقراه
+     * عشان يعمل السطر عريض وبيشيله قبل ما يرسم الخانات. فنوع السطر
+     * مفاتيحه `int|string` مش `int` بس.
+     *
      * @param  array<string, mixed>  $data
-     * @return array{headers: array<int, string>, rows: array<int, array<int, mixed>>, numeric: array<int, int>, summary: array<string, string>}
+     * @return array{headers: array<int, string>, rows: array<int, array<int|string, mixed>>, numeric: array<int, int>, summary: array<string, string>}
      */
     public function report(string $report, array $data, bool $raw = false): array
     {
@@ -65,6 +86,8 @@ class ExportBuilder
             'expenses' => $this->expenses($data, $raw),
             'sale_invoices' => $this->byInvoice($data, $raw, 'التاجر'),
             'purchase_invoices' => $this->byInvoice($data, $raw, 'المورد'),
+            'last_prices' => $this->lastPrices($data, $raw),
+            'supplier_prices' => $this->supplierPrices($data, $raw),
             default => $this->byPeriod($data, $raw),
         };
     }
@@ -530,6 +553,141 @@ class ExportBuilder
             'summary' => [
                 'إجمالي المصروفات' => $this->money($data['total'] ?? 0),
             ],
+        ];
+    }
+
+    /**
+     * آخر الأسعار — الصنف في سطر، وأطرافه تحته.
+     *
+     * نفس شكل تقرير المصروفات: عنوان وتحته بنوده. الورقة المسطّحة
+     * كانت بتكرّر اسم الصنف في كل سطر، واللي بيقراها لازم يجمّع بعينه.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{headers: array<int, string>, rows: array<int, array<int|string, mixed>>, numeric: array<int, int>, summary: array<string, string>}
+     */
+    private function lastPrices(array $data, bool $raw): array
+    {
+        $rows = [];
+        $products = 0;
+        $lines = 0;
+
+        foreach ($data['rows'] ?? [] as $product) {
+            $products++;
+
+            $rows[] = [
+                $product['sku'] ?? '—',
+                $product['name'] ?? '—',
+                '',
+                // ترويسة الصنف: آخر بيع وآخر شراء بالجنيه
+                $product['lastSale'] === null ? '—' : $this->amount($product['lastSale'], $raw),
+                $product['lastPurchase'] === null ? '—' : $this->amount($product['lastPurchase'], $raw),
+                '',
+                '_total' => true,
+            ];
+
+            foreach ($product['parties'] ?? [] as $party) {
+                $lines++;
+                $isSale = ($party['type'] ?? '') === 'sale';
+
+                $rows[] = [
+                    $isSale ? 'بيع' : 'شراء',
+                    '— '.($party['party'] ?? '—'),
+                    $party['currency'] ?? 'EGP',
+                    /*
+                     * السعر بعملته والمقابل بالجنيه في عمودين.
+                     *
+                     * الشراء بالدولار والبيع بالجنيه على نفس الورقة —
+                     * رقم واحد من غير عملته بيخلّي الاتنين يتقارنوا
+                     * غلط.
+                     */
+                    $raw
+                        ? round((float) $party['price'], 2)
+                        : $this->money($party['price'], $party['currency'] ?? 'EGP'),
+                    $this->amount($party['priceEgp'] ?? 0, $raw),
+                    $this->date($party['date'] ?? null).' · '.($party['number'] ?? '—'),
+                ];
+            }
+        }
+
+        return [
+            'headers' => ['الكود / النوع', 'الصنف / الطرف', 'العملة', 'السعر', 'بالجنيه', 'آخر تعامل'],
+            'rows' => $rows,
+            'numeric' => [3, 4],
+            'summary' => [
+                'عدد الأصناف' => $this->number($products),
+                'عدد الأطراف' => $this->number($lines),
+            ],
+        ];
+    }
+
+    /**
+     * مقارنة أسعار الموردين — الصنف في سطر، وموردينه تحته بالأرخص الأول.
+     *
+     * المقارنة على **التكلفة الواصلة بالجنيه**، والسعر الأصلي وسعر
+     * الصرف جنبها عشان اللي بيقرا يشوف الرقمين مع بعض.
+     *
+     * الرقم اللي مالوش تكلفة واصلة متسجّلة بيتعلّم بنجمة وبيتشرح تحت
+     * الجدول — ناقص المصاريف، فمينفعش حد يبني عليه قرار شراء وهو
+     * فاكره كامل.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{headers: array<int, string>, rows: array<int, array<int|string, mixed>>, numeric: array<int, int>, summary: array<string, string>}
+     */
+    private function supplierPrices(array $data, bool $raw): array
+    {
+        $rows = [];
+        $products = 0;
+        $estimated = 0;
+
+        foreach ($data['rows'] ?? [] as $product) {
+            $products++;
+
+            $rows[] = [
+                $product['sku'] ?? '—',
+                $product['name'] ?? '—',
+                '',
+                '',
+                $this->amount($product['cheapestLanded'] ?? 0, $raw),
+                'الأرخص: '.($product['cheapestName'] ?? '—'),
+                '_total' => true,
+            ];
+
+            foreach ($product['suppliers'] ?? [] as $supplier) {
+                $isEstimated = (bool) ($supplier['estimated'] ?? false);
+
+                if ($isEstimated) {
+                    $estimated++;
+                }
+
+                $rows[] = [
+                    ($supplier['cheapest'] ?? false) ? '✔ الأرخص' : '',
+                    '— '.($supplier['name'] ?? '—'),
+                    $raw
+                        ? round((float) $supplier['lastPrice'], 2)
+                        : $this->money($supplier['lastPrice'], $supplier['currency'] ?? 'EGP'),
+                    $raw ? (float) $supplier['rate'] : $this->number($supplier['rate']),
+                    // النجمة بتقول إن الرقم ناقص نصيبه من المصاريف
+                    $raw
+                        ? round((float) $supplier['landed'], 2)
+                        : $this->money($supplier['landed']).($isEstimated ? ' *' : ''),
+                    $this->amount($supplier['averageLanded'] ?? 0, $raw),
+                ];
+            }
+        }
+
+        return [
+            'headers' => [
+                'الأرخص', 'الصنف / المورد', 'آخر سعر بعملته',
+                'سعر الصرف', 'التكلفة الواصلة', 'متوسط الواصل',
+            ],
+            'rows' => $rows,
+            'numeric' => [2, 3, 4, 5],
+            'summary' => array_filter([
+                'عدد الأصناف' => $this->number($products),
+                '* تقديري' => $estimated > 0
+                    ? $this->number($estimated).' مورد من غير مصاريف وصول متسجّلة — الرقم ناقص'
+                    : null,
+            ]),
         ];
     }
 

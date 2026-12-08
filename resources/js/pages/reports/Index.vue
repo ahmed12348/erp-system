@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { FileChartColumn, Printer, Search, Warehouse } from '@lucide/vue';
+import { FileChartColumn, Printer, Search, Tag, Warehouse } from '@lucide/vue';
 import { watchDebounced } from '@vueuse/core';
 import { computed, reactive } from 'vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -19,10 +19,17 @@ const props = defineProps<{
         to: string;
         groupBy: string;
         search: string | null;
+        customerId: number | null;
+        supplierId: number | null;
     };
     data: Record<string, unknown>;
     /** قايمة التقارير جاية من السيرفر — مصدر واحد مع التحميل */
     reports: { value: string; label: string; snapshot: boolean }[];
+    /** التجار والموردين — بييجوا لتقارير الأسعار بس */
+    parties: {
+        customers: { value: number; label: string }[];
+        suppliers: { value: number; label: string }[];
+    } | null;
     breadcrumbs: BreadcrumbItem[];
 }>();
 
@@ -38,12 +45,26 @@ const state = reactive({
     to: props.filters.to,
     groupBy: props.filters.groupBy,
     search: props.filters.search ?? '',
+    customerId: props.filters.customerId?.toString() ?? '',
+    supplierId: props.filters.supplierId?.toString() ?? '',
 });
 
 /** التقرير الحالي لقطة لحظية؟ وقتها خانات التاريخ مالهاش معنى */
 const isSnapshot = computed(
     () =>
         props.reports.find((r) => r.value === state.report)?.snapshot ?? false,
+);
+
+/*
+ * تقارير الأسعار بتتفلتر بالصنف مش برقم الفاتورة.
+ *
+ * سطور التقارير دي أصناف، واللي بيدوّر فيها بيكتب «ماسورة» — فاللافتة
+ * بتتغيّر معاها، وإلا هو بيكتب رقم فاتورة ومايطلعش حاجة.
+ */
+const isPriceReport = computed(() => props.parties !== null);
+
+const searchLabel = computed(() =>
+    isPriceReport.value ? 'اسم الصنف أو الكود' : 'رقم الفاتورة',
 );
 
 /** الفلاتر الفاضية ما بتتحطش في الرابط — يفضل نضيف ومقروء */
@@ -62,6 +83,19 @@ function apply() {
 }
 
 watchDebounced(() => state.search, apply, { debounce: 350 });
+
+/*
+ * تبديل التقرير بيصفّي فلاتر الأطراف.
+ *
+ * من غير كده المورد اللي اتفلتر عليه في «آخر الأسعار» بيفضل في
+ * الرابط وانت في تقرير تاني — ومع أول رجوع لتقرير الأسعار بتلاقي
+ * نفسك مفلتر من غير ما تطلب، وبتحسب إن مفيش بيانات.
+ */
+function changeReport() {
+    state.customerId = '';
+    state.supplierId = '';
+    apply();
+}
 
 function openPrint() {
     window.open(
@@ -110,7 +144,7 @@ const SELECT_CLASS =
                         v-model="state.report"
                         :class="SELECT_CLASS"
                         data-test="report-type"
-                        @change="apply"
+                        @change="changeReport"
                     >
                         <option
                             v-for="r in reports"
@@ -122,8 +156,9 @@ const SELECT_CLASS =
                     </select>
 
                     <!--
-                        البحث برقم الفاتورة — بيشتغل على كل تقرير.
-                        مطابقة جزئية، فـ «0001» بتجيب S-2026-00001.
+                        البحث — بيشتغل على كل تقرير، مطابقة جزئية.
+                        «0001» بتجيب S-2026-00001، و«ماسورة» بتجيب
+                        «ماسورة بلاستيك» في تقارير الأسعار.
                     -->
                     <div class="relative">
                         <Search
@@ -132,11 +167,49 @@ const SELECT_CLASS =
                         <Input
                             v-model="state.search"
                             class="h-9 w-44 ps-8"
-                            placeholder="رقم الفاتورة"
-                            aria-label="بحث برقم الفاتورة"
+                            :placeholder="searchLabel"
+                            :aria-label="`بحث بـ${searchLabel}`"
                             data-test="report-search"
                         />
                     </div>
+
+                    <!-- فلاتر الأطراف — تقارير الأسعار بس -->
+                    <template v-if="parties">
+                        <select
+                            v-if="report === 'last_prices'"
+                            v-model="state.customerId"
+                            :class="SELECT_CLASS"
+                            aria-label="التاجر"
+                            data-test="report-customer"
+                            @change="apply"
+                        >
+                            <option value="">كل التجار</option>
+                            <option
+                                v-for="customer in parties.customers"
+                                :key="customer.value"
+                                :value="customer.value.toString()"
+                            >
+                                {{ customer.label }}
+                            </option>
+                        </select>
+
+                        <select
+                            v-model="state.supplierId"
+                            :class="SELECT_CLASS"
+                            aria-label="المورد"
+                            data-test="report-supplier"
+                            @change="apply"
+                        >
+                            <option value="">كل الموردين</option>
+                            <option
+                                v-for="supplier in parties.suppliers"
+                                :key="supplier.value"
+                                :value="supplier.value.toString()"
+                            >
+                                {{ supplier.label }}
+                            </option>
+                        </select>
+                    </template>
 
                     <template v-if="!isSnapshot">
                         <Input
@@ -186,6 +259,26 @@ const SELECT_CLASS =
                 :icon="Search"
                 title="مفيش نتيجة للرقم ده"
                 :description="`مفيش فاتورة رقمها فيه «${state.search}» في التقرير ده. جرّب جزء من الرقم، أو امسح البحث.`"
+            />
+
+            <!--
+                تقارير الأسعار بتتملى من الفواتير، مش من المخزون —
+                «سجّل أول فاتورة شراء» إجابة غلط على «مفيش أسعار».
+            -->
+            <EmptyState
+                v-else-if="isPriceReport"
+                large
+                :icon="Tag"
+                title="مفيش أسعار متسجّلة لسه"
+                :description="
+                    report === 'supplier_prices'
+                        ? 'المقارنة بتتبني على فواتير الشراء المؤكّدة — سجّل أول فاتورة شراء والأسعار هتظهر لوحدها.'
+                        : 'آخر الأسعار بتتبني على الفواتير المؤكّدة — سجّل أول فاتورة بيع أو شراء والأسعار هتظهر لوحدها.'
+                "
+                :action="{
+                    label: 'فاتورة شراء جديدة',
+                    href: '/purchases/create',
+                }"
             />
 
             <EmptyState

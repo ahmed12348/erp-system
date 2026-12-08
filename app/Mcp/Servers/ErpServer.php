@@ -3,6 +3,7 @@
 namespace App\Mcp\Servers;
 
 use App\Mcp\Tools\BestCustomers;
+use App\Mcp\Tools\CheapestSupplier;
 use App\Mcp\Tools\CompanyOverview;
 use App\Mcp\Tools\ExpensesSummary;
 use App\Mcp\Tools\FastMovingProducts;
@@ -13,6 +14,7 @@ use App\Mcp\Tools\LowStockProducts;
 use App\Mcp\Tools\PartyInfo;
 use App\Mcp\Tools\PaymentDetails;
 use App\Mcp\Tools\PreparationOrders;
+use App\Mcp\Tools\ProductPriceHistory;
 use App\Mcp\Tools\PurchasesSummary;
 use App\Mcp\Tools\RecentActivity;
 use App\Mcp\Tools\RecentInvoices;
@@ -98,6 +100,10 @@ class ErpServer extends Server
         PurchasesSummary::class,
         SupplierBalance::class,
         TopPayables::class,
+
+        // الأسعار — «الصنف ده بناخده بكام، ومن مين أرخص»
+        CheapestSupplier::class,
+        ProductPriceHistory::class,
 
         // الفواتير والمرتجعات
         InvoiceLookup::class,
