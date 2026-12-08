@@ -136,6 +136,15 @@ export function whatsAppChatUrl(
  * المسجّل على المستند. فاتورة بتتبعت للمحاسب والسواق والتاجر، وورقة
  * التحضير بتروح لجروب المخزن — والزرار اللي بيفتح شات التاجر على طول
  * بيخلّي كل الحالات دي تتعمل بالنسخ واللصق.
+ *
+ * **ولا واحد من اللينكات دي بياخد رقم.** أول ما رقم يدخل، واتساب
+ * بيفتح على «الرقم ده مش على واتساب» لو الرقم المسجّل غلط أو ناقص —
+ * واللي ضغط كان عايز يبعت لحد تاني أصلاً.
+ *
+ * على الكمبيوتر بإعداد التطبيق بنستعمل `whatsapp://` على طول بدل
+ * `wa.me`: `wa.me` من غير رقم بيعدّي على صفحة وسيطة في المتصفح،
+ * و`whatsapp://send?text=` بيفتح التطبيق على قايمة جهات الاتصال
+ * مباشرةً — وهي دي الحركة المطلوبة.
  */
 export function whatsAppShareUrl(
     text: string,
@@ -144,11 +153,20 @@ export function whatsAppShareUrl(
 ): string {
     const message = encodeURIComponent(text);
 
-    if (target === 'web' && !mobile) {
+    /*
+     * الموبايل بياخد `wa.me` دايمًا — وده احتياطي أصلاً: الحركة
+     * الأساسية هناك هي `navigator.share`، وده بيشتغل لما المتصفح
+     * مايدعمهوش.
+     */
+    if (mobile) {
+        return `https://wa.me/?text=${message}`;
+    }
+
+    if (target === 'web') {
         return `https://web.whatsapp.com/send?text=${message}`;
     }
 
-    return `https://wa.me/?text=${message}`;
+    return `whatsapp://send?text=${message}`;
 }
 
 /** الجهاز ده موبايل؟ بيحدّد التطبيق مقابل الويب ومشاركة الملفات */

@@ -98,7 +98,6 @@ function sendToEta() {
                 <ShareOnWhatsApp
                     :text="whatsappText"
                     :file-url="pdfUrl"
-                    :file-name="`${doc.number}.pdf`"
                     :phone="doc.partyPhone"
                     :party-name="doc.party"
                     :party="

@@ -58,7 +58,6 @@ const props = defineProps<{
     text: string;
     /** رابط موقّع للـ PDF */
     fileUrl: string;
-    fileName: string;
     /** رقم التاجر زي ما هو مسجّل — ممكن يكون فاضي */
     phone?: string | null;
     /** اسم الطرف — بيتعرض في النافذة لما الرقم ناقص */
@@ -150,16 +149,34 @@ function saveAndSend() {
 
 // ── الفتح والمشاركة ─────────────────────────────────────────────
 
+/** رابط الـ PDF كامل — الرسالة والمشاركة الاتنين بيستعملوه */
+function documentUrl(): string {
+    return new URL(props.fileUrl, window.location.origin).toString();
+}
+
 function message(): string {
-    return `${props.text}\n\n${new URL(props.fileUrl, window.location.origin).toString()}`;
+    return `${props.text}\n\n${documentUrl()}`;
+}
+
+/**
+ * يفتح لينك واتساب.
+ *
+ * `whatsapp://` مابيتفتحش بـ `window.open`: المتصفح بيفتح تاب فاضي
+ * وبيسلّم البروتوكول للنظام، والتاب بيفضل مفتوح على بياض. تحويل
+ * الصفحة الحالية بيسلّمه من غير ما يسيب حاجة ورا.
+ */
+function open(url: string) {
+    if (url.startsWith('whatsapp://')) {
+        window.location.href = url;
+
+        return;
+    }
+
+    window.open(url, '_blank', 'noopener');
 }
 
 function openChat(to: string) {
-    window.open(
-        whatsAppChatUrl(to, message(), target.value, isMobileDevice()),
-        '_blank',
-        'noopener',
-    );
+    open(whatsAppChatUrl(to, message(), target.value, isMobileDevice()));
 }
 
 /**
@@ -169,11 +186,7 @@ function openChat(to: string) {
  * والمستخدم بيدوس على اللي عايزه — ممكن أكتر من حد، أو جروب، أو نفسه.
  */
 function openShare() {
-    window.open(
-        whatsAppShareUrl(message(), target.value, isMobileDevice()),
-        '_blank',
-        'noopener',
-    );
+    open(whatsAppShareUrl(message(), target.value, isMobileDevice()));
 }
 
 /**
@@ -193,25 +206,20 @@ function sendToParty() {
 }
 
 /**
- * الزرار الأساسي.
+ * الزرار الأساسي — **عمره ما بياخد رقم**.
  *
- * على **الموبايل** بيستعمل `navigator.share`: المستخدم بيختار التطبيق
- * والمستقبل بنفسه، والـ PDF بيتبعت كمرفق لو المتصفح بيسمح — فالتاجر
- * بيستلم الورقة نفسها مش لينك.
+ * على **الموبايل** بيستعمل `navigator.share`: بتطلع لوحة المشاركة
+ * بتاعة النظام، والمستخدم بيختار التطبيق والمستقبل بنفسه — واتساب أو
+ * تيليجرام أو إيميل أو نسخ اللينك.
  *
- * على **الكمبيوتر** بيفتح واتساب برسالة جاهزة من غير رقم. مشاركة
- * الملفات مش متاحة هناك أصلاً.
+ * على **الكمبيوتر** بيفتح واتساب برسالة جاهزة من غير رقم: التطبيق أو
+ * الويب حسب الإعداد، والاتنين بيفتحوا على قايمة جهات الاتصال.
  */
 async function share() {
-    /*
-     * `canShare` لازم يتسأل بالملف نفسه: فيه متصفحات بتدعم `share`
-     * للنص بس. ولو سألنا على `share` لوحده، المشاركة بتقع على
-     * الديسكتوب بعد ما تكون نزّلت الملف على الفاضي.
-     */
     if (
         !isMobileDevice() ||
         typeof navigator === 'undefined' ||
-        !navigator.canShare
+        !navigator.share
     ) {
         openShare();
 
@@ -221,28 +229,12 @@ async function share() {
     sharing.value = true;
 
     try {
-        const response = await fetch(props.fileUrl);
-
-        if (!response.ok) {
-            throw new Error('تحميل الـ PDF وقع');
-        }
-
-        const file = new File([await response.blob()], props.fileName, {
-            type: 'application/pdf',
-        });
-
-        if (!navigator.canShare({ files: [file] })) {
-            openShare();
-
-            return;
-        }
-
-        await navigator.share({ text: props.text, files: [file] });
+        await navigator.share({ text: props.text, url: documentUrl() });
     } catch (error) {
         /*
-         * المستخدم لما بيقفل نافذة المشاركة، المتصفح بيرمي
-         * `AbortError` — ده مش عطل، ده إنه غيّر رأيه. أي حاجة تانية
-         * معناها إن المشاركة بالملف مامشيتش، فبنرجع للشات.
+         * المستخدم لما بيقفل لوحة المشاركة، المتصفح بيرمي
+         * `AbortError` — ده مش عطل، ده إنه غيّر رأيه، فمانفتحش حاجة
+         * تانية بعده. أي حاجة تانية معناها إن اللوحة مافتحتش أصلاً.
          */
         if ((error as Error)?.name !== 'AbortError') {
             openShare();

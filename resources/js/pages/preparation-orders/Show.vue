@@ -133,8 +133,6 @@ const whatsappText = computed(() => {
         ...lines,
     ].join('\n');
 });
-
-const fileName = computed(() => `طلب تحضير ${props.order.number}.pdf`);
 </script>
 
 <template>
@@ -159,7 +157,6 @@ const fileName = computed(() => `طلب تحضير ${props.order.number}.pdf`);
                 <ShareOnWhatsApp
                     :text="whatsappText"
                     :file-url="pdfUrl"
-                    :file-name="fileName"
                     :phone="order.customer?.phone"
                     :party-name="order.customer?.name"
                     :party="
