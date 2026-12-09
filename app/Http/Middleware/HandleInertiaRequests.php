@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\User;
 use App\Services\AiService;
+use App\Services\IncomingOrderService;
 use App\Services\InventoryService;
 use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
@@ -60,6 +61,15 @@ class HandleInertiaRequests extends Middleware
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             // بيغذّي عدّاد الجرس في الشريط العلوي — lazy عشان ما يتحسبش لو مفيش مستخدم
             'lowStockCount' => fn () => $user ? app(InventoryService::class)->lowStockCount() : 0,
+            /*
+             * عدّاد «الطلبات الواردة الجديدة» جنب العنصر في القائمة.
+             *
+             * الورقة اللي محدش فتحها لسه — ودي الحاجة الوحيدة اللي
+             * محتاجة تبان من بره الشاشة: الباقي حد ماسكه.
+             */
+            'incomingOrdersNew' => fn (): int => $user !== null
+                ? app(IncomingOrderService::class)->newCount()
+                : 0,
             /*
              * «فتح واتساب على» — بيتقرا في كل صفحة فيها زرار مشاركة،
              * فأرخص إنه ييجي مع الصفحة من إنه يتسأل عنه بنداء منفصل.

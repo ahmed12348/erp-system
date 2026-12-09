@@ -12,6 +12,7 @@ use App\Http\Controllers\Erp\DraftInvoiceController;
 use App\Http\Controllers\Erp\EtaController;
 use App\Http\Controllers\Erp\ExpenseController;
 use App\Http\Controllers\Erp\ExportController;
+use App\Http\Controllers\Erp\IncomingOrderController;
 use App\Http\Controllers\Erp\InventoryController;
 use App\Http\Controllers\Erp\NotificationController;
 use App\Http\Controllers\Erp\PreparationOrderController;
@@ -88,6 +89,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('purchases/{purchase}/cancel', [PurchaseInvoiceController::class, 'cancel'])->name('purchases.cancel');
     Route::get('purchases/{purchase}', [PurchaseInvoiceController::class, 'show'])->name('purchases.show');
 
+    /*
+     * الطلبات الواردة — صندوق وارد لصور الطلبات.
+     *
+     * قبل طلبات التحضير في الملف زي ما هي قبلها في القائمة الجانبية:
+     * الورقة بتوصل الأول، وطلب التحضير بيتكتب منها.
+     *
+     * و«create» قبل `{incomingOrder}` عشان ما تتقراش كرقم طلب.
+     */
+    Route::get('incoming-orders', [IncomingOrderController::class, 'index'])->name('incoming-orders.index');
+    Route::get('incoming-orders/create', [IncomingOrderController::class, 'create'])->name('incoming-orders.create');
+    Route::post('incoming-orders', [IncomingOrderController::class, 'store'])->name('incoming-orders.store');
+    Route::get('incoming-orders/{incomingOrder}', [IncomingOrderController::class, 'show'])->name('incoming-orders.show');
+    Route::post('incoming-orders/{incomingOrder}/cancel', [IncomingOrderController::class, 'cancel'])->name('incoming-orders.cancel');
     /*
      * طلبات التحضير — ورقة بتروح للمخزن، مفيش أسعار فيها.
      * قبل `{preparationOrder}` عشان «create» ما تتقراش كرقم طلب.

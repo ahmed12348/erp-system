@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import {
     Bell,
     Boxes,
@@ -9,6 +9,7 @@ import {
     ClipboardList,
     Cog,
     History,
+    Inbox,
     LayoutDashboard,
     MessageCircleQuestionMark,
     Package,
@@ -48,8 +49,16 @@ const {
     manageUsers,
     manageMasterData,
     managePreparationOrders,
+    manageIncomingOrders,
     writeStockDocuments,
 } = useAbilities();
+
+const page = usePage();
+
+/** الطلبات الواردة اللي محدش فتحها لسه — بتيجي مع كل صفحة */
+const newIncoming = computed(
+    () => (page.props.incomingOrdersNew as number | undefined) ?? 0,
+);
 
 /** العنصر لو المستخدم ليه الصلاحية، وإلا مفيش */
 function when(allowed: boolean, ...items: NavItem[]): NavItem[] {
@@ -82,6 +91,16 @@ const sections = computed<Section[]>(() =>
             icon: ReceiptText,
             items: [
                 { title: 'فواتير البيع', href: '/sales', icon: ReceiptText },
+                /*
+                 * الطلبات الواردة قبل طلبات التحضير — ده ترتيب الشغل
+                 * نفسه: الورقة بتوصل الأول، وطلب التحضير بيتكتب منها.
+                 */
+                ...when(manageIncomingOrders.value, {
+                    title: 'الطلبات الواردة',
+                    href: '/incoming-orders',
+                    icon: Inbox,
+                    badge: newIncoming.value,
+                }),
                 ...when(managePreparationOrders.value, {
                     title: 'طلبات التحضير',
                     href: '/preparation-orders',

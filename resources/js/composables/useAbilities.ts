@@ -19,6 +19,7 @@ export function useAbilities() {
                 quickAddProduct: false,
                 manageUsers: false,
                 managePreparationOrders: false,
+                manageIncomingOrders: false,
                 writeStockDocuments: false,
                 editConfirmedInvoice: false,
                 cancelInvoice: false,
@@ -34,6 +35,7 @@ export function useAbilities() {
         managePreparationOrders: computed(
             () => can.value.managePreparationOrders,
         ),
+        manageIncomingOrders: computed(() => can.value.manageIncomingOrders),
         writeStockDocuments: computed(() => can.value.writeStockDocuments),
         editConfirmedInvoice: computed(() => can.value.editConfirmedInvoice),
         cancelInvoice: computed(() => can.value.cancelInvoice),

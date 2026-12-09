@@ -43,6 +43,7 @@ enum ErpRole: string
                 ErpAbility::ManageMasterData,
                 ErpAbility::QuickAddProduct,
                 ErpAbility::ManagePreparationOrders,
+                ErpAbility::ManageIncomingOrders,
                 ErpAbility::WriteStockDocuments,
                 // بيصحّح الفواتير — بس الإلغاء للمدير لوحده
                 ErpAbility::EditConfirmedInvoice,
@@ -52,6 +53,8 @@ enum ErpRole: string
                 ErpAbility::QuickAddProduct,
                 // بيفتح طلب التحضير وهو واقف مع التاجر — ومفيش أسعار فيه
                 ErpAbility::ManagePreparationOrders,
+                // بيستلم صورة الطلب على واتساب، فهو أقرب واحد يرفعها
+                ErpAbility::ManageIncomingOrders,
                 ErpAbility::WriteStockDocuments,
             ],
         };

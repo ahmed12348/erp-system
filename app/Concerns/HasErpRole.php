@@ -41,6 +41,7 @@ trait HasErpRole
             'quickAddProduct' => $this->allows(ErpAbility::QuickAddProduct),
             'manageUsers' => $this->allows(ErpAbility::ManageUsers),
             'managePreparationOrders' => $this->allows(ErpAbility::ManagePreparationOrders),
+            'manageIncomingOrders' => $this->allows(ErpAbility::ManageIncomingOrders),
             'writeStockDocuments' => $this->allows(ErpAbility::WriteStockDocuments),
             'editConfirmedInvoice' => $this->allows(ErpAbility::EditConfirmedInvoice),
             'cancelInvoice' => $this->allows(ErpAbility::CancelInvoice),

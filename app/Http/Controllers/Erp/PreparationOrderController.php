@@ -9,17 +9,20 @@ use App\Http\Requests\StorePreparationOrderRequest;
 use App\Models\Attachment;
 use App\Models\CompanyProfile;
 use App\Models\Customer;
+use App\Models\IncomingOrder;
 use App\Models\PreparationOrder;
 use App\Models\PreparationOrderItem;
 use App\Models\Warehouse;
 use App\Services\AttachmentService;
 use App\Services\CustomerService;
+use App\Services\IncomingOrderService;
 use App\Services\InventoryService;
 use App\Services\InvoiceService;
 use App\Services\PdfService;
 use App\Services\PreparationOrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
@@ -40,6 +43,7 @@ class PreparationOrderController extends Controller
         private readonly CustomerService $customers,
         private readonly PdfService $pdf,
         private readonly AttachmentService $attachments,
+        private readonly IncomingOrderService $incoming,
     ) {}
 
     public function index(Request $request): Response
@@ -74,11 +78,21 @@ class PreparationOrderController extends Controller
         ]);
     }
 
-    public function create(): Response
+    /**
+     * فورم الطلب — ممكن ييجي من ورقة واردة.
+     *
+     * لما ييجي منها، التاجر بيتملّي والصور بتتثبّت جنب الفورم: اللي
+     * بيكتب بيبص على الورقة وهو بيكتب، مش بيفتحها في تاب تاني ويروح
+     * وييجي. ده كل الفرق بين إن الصندوق يوفّر خطوة أو يزوّد واحدة.
+     */
+    public function create(Request $request): Response
     {
         Gate::authorize(ErpAbility::ManagePreparationOrders->value);
 
+        $incoming = $this->incomingSource($request);
+
         return Inertia::render('preparation-orders/Create', [
+            'incoming' => $incoming,
             'customers' => Customer::active()->orderBy('name')->get(['id', 'name', 'city']),
             'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             /*
@@ -97,14 +111,73 @@ class PreparationOrderController extends Controller
 
     public function store(StorePreparationOrderRequest $request): RedirectResponse
     {
-        $order = $this->orders->create($request->validated(), $request->user());
+        $data = $request->validated();
+        $note = $this->resolveIncoming($data['incoming_order_id'] ?? null);
+
+        /*
+         * الطلب وقفل الورقة في معاملة واحدة.
+         *
+         * من غير كده ينفع الطلب يتسجّل والورقة تفضل «قيد التنفيذ»،
+         * فيفضل حد تاني شايفها في صندوقه ويكتبها تاني — ودي بالظبط
+         * الحاجة اللي الصندوق اتعمل عشان يمنعها.
+         */
+        $order = DB::transaction(function () use ($data, $note, $request) {
+            $order = $this->orders->create($data, $request->user());
+
+            if ($note !== null) {
+                $this->incoming->linkPreparationOrder($note, $order);
+            }
+
+            return $order;
+        });
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => 'تم فتح طلب التحضير '.$order->number.' وحجز الكميات.',
+            'message' => 'تم فتح طلب التحضير '.$order->number.' وحجز الكميات.'
+                .($note !== null ? ' والطلب الوارد اتقفل.' : ''),
         ]);
 
         return redirect()->route('preparation-orders.show', $order);
+    }
+
+    /**
+     * الورقة الواردة اللي الفورم اتفتح منها — للعرض جنب الفورم.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function incomingSource(Request $request): ?array
+    {
+        $note = $this->resolveIncoming($request->query('incoming_order'));
+
+        if ($note === null) {
+            return null;
+        }
+
+        $note->load(['customer:id,name', 'attachments.user:id,name']);
+
+        return [
+            'id' => $note->id,
+            'customerId' => $note->customer_id,
+            'customer' => $note->customer?->name,
+            'note' => $note->note,
+            'images' => $this->incoming->images($note),
+        ];
+    }
+
+    /**
+     * ورقة لسه مفتوحة بالرقم ده — أو مفيش.
+     *
+     * الورقة اللي اتعملت أو اتلغت مابترجعش: لينك قديم في تاب مفتوح
+     * من ساعة مايعرفش إن حد تاني خلّصها، والمفروض يعمل طلب عادي مش
+     * يقفل ورقة مقفولة تاني.
+     */
+    private function resolveIncoming(mixed $id): ?IncomingOrder
+    {
+        if (blank($id)) {
+            return null;
+        }
+
+        return IncomingOrder::query()->pending()->find($id);
     }
 
     // ── المسودات الممسوحة من صورة ──────────────────────────────────

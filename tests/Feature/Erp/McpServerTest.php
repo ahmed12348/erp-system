@@ -120,6 +120,7 @@ class McpServerTest extends TestCase
             'forecast-needs',
             'stock-documents',
             'preparation-orders',
+            'incoming-orders',
             // المبيعات
             'sales-summary',
             'sales-breakdown',

@@ -4,6 +4,7 @@ import { ClipboardList, Plus, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import EmptyState from '@/components/EmptyState.vue';
 import InputError from '@/components/InputError.vue';
+import OrderImagesPanel from '@/components/OrderImagesPanel.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import SectionCard from '@/components/SectionCard.vue';
 import { Button } from '@/components/ui/button';
@@ -33,7 +34,22 @@ type ProductOption = {
     reserved: Record<string, number>;
 };
 
+/**
+ * الورقة الواردة اللي الفورم اتفتح منها — لو جه منها.
+ *
+ * صورها بتتثبّت جنب الفورم، والتاجر بيتملّي، ورقمها بيترجع مع الحفظ
+ * عشان السيرفر يقفلها في نفس معاملة الطلب.
+ */
+type IncomingSource = {
+    id: number;
+    customerId: number | null;
+    customer: string | null;
+    note: string | null;
+    images: { previewUrl: string; name: string; isPdf: boolean }[];
+};
+
 const props = defineProps<{
+    incoming: IncomingSource | null;
     customers: { id: number; name: string; city: string | null }[];
     warehouses: { id: number; name: string }[];
     products: ProductOption[];
@@ -71,7 +87,8 @@ type Line = {
 };
 
 const form = useForm({
-    customer_id: '' as number | '',
+    // التاجر بييجي من الورقة الواردة لو هي اللي فتحت الفورم
+    customer_id: (props.incoming?.customerId ?? '') as number | '',
     warehouse_id: props.warehouses[0]?.id ?? ('' as number | ''),
     date: props.today,
     notes: '',
@@ -174,6 +191,7 @@ function submit() {
     form.transform((data) => ({
         ...data,
         items: data.items.filter((line) => line.product_id !== ''),
+        incoming_order_id: props.incoming?.id ?? null,
     })).post('/preparation-orders', { preserveScroll: true });
 }
 
@@ -203,231 +221,274 @@ const SELECT_CLASS =
     >
         <PageHeader
             title="طلب تحضير جديد"
-            description="ورقة للمخزن — كميات بس، من غير أسعار"
+            :description="
+                props.incoming
+                    ? `بيتكتب من الطلب الوارد #${props.incoming.id} — الصورة جنبك`
+                    : 'ورقة للمخزن — كميات بس، من غير أسعار'
+            "
         />
 
-        <SectionCard title="بيانات الطلب">
-            <div class="grid gap-4 md:grid-cols-3">
-                <div class="space-y-2">
-                    <Label for="customer_id">التاجر</Label>
-                    <select
-                        id="customer_id"
-                        v-model="form.customer_id"
-                        :class="SELECT_CLASS"
-                        data-test="order-customer"
-                    >
-                        <option value="" disabled>اختر التاجر</option>
-                        <option
-                            v-for="c in customers"
-                            :key="c.id"
-                            :value="c.id"
-                        >
-                            {{ c.name
-                            }}<template v-if="c.city"> — {{ c.city }}</template>
-                        </option>
-                    </select>
-                    <InputError :message="form.errors.customer_id" />
-                </div>
-
-                <div class="space-y-2">
-                    <Label for="warehouse_id">المخزن</Label>
-                    <select
-                        id="warehouse_id"
-                        v-model="form.warehouse_id"
-                        :class="SELECT_CLASS"
-                        data-test="order-warehouse"
-                    >
-                        <option
-                            v-for="w in warehouses"
-                            :key="w.id"
-                            :value="w.id"
-                        >
-                            {{ w.name }}
-                        </option>
-                    </select>
-                    <InputError :message="form.errors.warehouse_id" />
-                    <p class="text-xs text-muted-foreground">
-                        المتاح بيتحسب من المخزن ده
-                    </p>
-                </div>
-
-                <div class="space-y-2">
-                    <Label for="date">التاريخ</Label>
-                    <Input
-                        id="date"
-                        v-model="form.date"
-                        type="date"
-                        dir="ltr"
-                        class="text-start"
-                        data-test="order-date"
-                    />
-                    <InputError :message="form.errors.date" />
-                </div>
-            </div>
-        </SectionCard>
-
-        <SectionCard title="الأصناف" flush>
-            <template #actions>
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    data-test="add-line"
-                    @click="addLine"
-                >
-                    <Plus class="size-4" />
-                    سطر جديد
-                </Button>
-            </template>
-
-            <div class="scrollbar-thin overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead
-                        class="border-b border-border text-xs text-muted-foreground"
-                    >
-                        <tr>
-                            <th class="px-3 py-2.5 text-start font-medium">
-                                الصنف
-                            </th>
-                            <th class="w-40 px-3 py-2.5 text-start font-medium">
-                                الكمية
-                            </th>
-                            <th class="w-24 px-3 py-2.5 text-start font-medium">
-                                الوحدة
-                            </th>
-                            <th class="w-14 px-3 py-2.5"></th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-border">
-                        <tr v-for="(line, index) in form.items" :key="index">
-                            <td class="px-3 py-2">
-                                <select
-                                    v-model="line.product_id"
-                                    :class="SELECT_CLASS"
-                                    :data-test="`line-product-${index}`"
+        <!--
+            لما الفورم ييجي من ورقة واردة بيبقى عمودين: الكتابة على
+            شمال والصورة مثبّتة على اليمين. من غير ورقة، `contents`
+            بتخلّي الغلاف ده مالوش أثر على الشكل خالص.
+        -->
+        <div :class="props.incoming ? 'grid gap-5 lg:grid-cols-3' : 'contents'">
+            <div
+                :class="props.incoming ? 'space-y-5 lg:col-span-2' : 'contents'"
+            >
+                <SectionCard title="بيانات الطلب">
+                    <div class="grid gap-4 md:grid-cols-3">
+                        <div class="space-y-2">
+                            <Label for="customer_id">التاجر</Label>
+                            <select
+                                id="customer_id"
+                                v-model="form.customer_id"
+                                :class="SELECT_CLASS"
+                                data-test="order-customer"
+                            >
+                                <option value="" disabled>اختر التاجر</option>
+                                <option
+                                    v-for="c in customers"
+                                    :key="c.id"
+                                    :value="c.id"
                                 >
-                                    <option value="" disabled>
-                                        اختر الصنف
-                                    </option>
-                                    <!--
+                                    {{ c.name
+                                    }}<template v-if="c.city">
+                                        — {{ c.city }}</template
+                                    >
+                                </option>
+                            </select>
+                            <InputError :message="form.errors.customer_id" />
+                        </div>
+
+                        <div class="space-y-2">
+                            <Label for="warehouse_id">المخزن</Label>
+                            <select
+                                id="warehouse_id"
+                                v-model="form.warehouse_id"
+                                :class="SELECT_CLASS"
+                                data-test="order-warehouse"
+                            >
+                                <option
+                                    v-for="w in warehouses"
+                                    :key="w.id"
+                                    :value="w.id"
+                                >
+                                    {{ w.name }}
+                                </option>
+                            </select>
+                            <InputError :message="form.errors.warehouse_id" />
+                            <p class="text-xs text-muted-foreground">
+                                المتاح بيتحسب من المخزن ده
+                            </p>
+                        </div>
+
+                        <div class="space-y-2">
+                            <Label for="date">التاريخ</Label>
+                            <Input
+                                id="date"
+                                v-model="form.date"
+                                type="date"
+                                dir="ltr"
+                                class="text-start"
+                                data-test="order-date"
+                            />
+                            <InputError :message="form.errors.date" />
+                        </div>
+                    </div>
+                </SectionCard>
+
+                <SectionCard title="الأصناف" flush>
+                    <template #actions>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            data-test="add-line"
+                            @click="addLine"
+                        >
+                            <Plus class="size-4" />
+                            سطر جديد
+                        </Button>
+                    </template>
+
+                    <div class="scrollbar-thin overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead
+                                class="border-b border-border text-xs text-muted-foreground"
+                            >
+                                <tr>
+                                    <th
+                                        class="px-3 py-2.5 text-start font-medium"
+                                    >
+                                        الصنف
+                                    </th>
+                                    <th
+                                        class="w-40 px-3 py-2.5 text-start font-medium"
+                                    >
+                                        الكمية
+                                    </th>
+                                    <th
+                                        class="w-24 px-3 py-2.5 text-start font-medium"
+                                    >
+                                        الوحدة
+                                    </th>
+                                    <th class="w-14 px-3 py-2.5"></th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-border">
+                                <tr
+                                    v-for="(line, index) in form.items"
+                                    :key="index"
+                                >
+                                    <td class="px-3 py-2">
+                                        <select
+                                            v-model="line.product_id"
+                                            :class="SELECT_CLASS"
+                                            :data-test="`line-product-${index}`"
+                                        >
+                                            <option value="" disabled>
+                                                اختر الصنف
+                                            </option>
+                                            <!--
                                         الصنف اللي متاحه صفر بيبان ومتقفل —
                                         عشان اللي بيكتب الطلب يعرف إنه موجود
                                         بس محجوز أو خلصان، مش يفتكر إن فيه
                                         غلط في الكتالوج
                                     -->
-                                    <option
-                                        v-for="p in products"
-                                        :key="p.id"
-                                        :value="p.id"
-                                        :disabled="isUnavailable(p)"
-                                        :data-test="
-                                            isUnavailable(p)
-                                                ? `product-unavailable-${p.id}`
-                                                : `product-${p.id}`
-                                        "
+                                            <option
+                                                v-for="p in products"
+                                                :key="p.id"
+                                                :value="p.id"
+                                                :disabled="isUnavailable(p)"
+                                                :data-test="
+                                                    isUnavailable(p)
+                                                        ? `product-unavailable-${p.id}`
+                                                        : `product-${p.id}`
+                                                "
+                                            >
+                                                {{ optionLabel(p) }}
+                                            </option>
+                                        </select>
+                                        <p
+                                            v-if="
+                                                availableFor(
+                                                    line.product_id,
+                                                ) !== null
+                                            "
+                                            class="mt-1 text-xs"
+                                            :class="
+                                                Number(line.quantity || 0) >
+                                                availableFor(line.product_id)!
+                                                    ? 'font-semibold text-status-critical'
+                                                    : 'text-muted-foreground'
+                                            "
+                                        >
+                                            المتاح:
+                                            {{
+                                                formatQuantity(
+                                                    availableFor(
+                                                        line.product_id,
+                                                    )!,
+                                                )
+                                            }}
+                                        </p>
+                                        <InputError
+                                            :message="
+                                                form.errors[
+                                                    `items.${index}.product_id` as keyof typeof form.errors
+                                                ]
+                                            "
+                                        />
+                                    </td>
+                                    <td class="px-3 py-2">
+                                        <Input
+                                            v-model="line.quantity"
+                                            type="number"
+                                            step="0.001"
+                                            min="0.001"
+                                            :max="
+                                                availableFor(line.product_id) ??
+                                                undefined
+                                            "
+                                            dir="ltr"
+                                            class="text-start"
+                                            :data-test="`line-qty-${index}`"
+                                        />
+                                        <InputError
+                                            :message="
+                                                form.errors[
+                                                    `items.${index}.quantity` as keyof typeof form.errors
+                                                ]
+                                            "
+                                        />
+                                    </td>
+                                    <td
+                                        class="px-3 py-2 text-xs text-muted-foreground"
                                     >
-                                        {{ optionLabel(p) }}
-                                    </option>
-                                </select>
-                                <p
-                                    v-if="
-                                        availableFor(line.product_id) !== null
-                                    "
-                                    class="mt-1 text-xs"
-                                    :class="
-                                        Number(line.quantity || 0) >
-                                        availableFor(line.product_id)!
-                                            ? 'font-semibold text-status-critical'
-                                            : 'text-muted-foreground'
-                                    "
-                                >
-                                    المتاح:
-                                    {{
-                                        formatQuantity(
-                                            availableFor(line.product_id)!,
-                                        )
-                                    }}
-                                </p>
-                                <InputError
-                                    :message="
-                                        form.errors[
-                                            `items.${index}.product_id` as keyof typeof form.errors
-                                        ]
-                                    "
-                                />
-                            </td>
-                            <td class="px-3 py-2">
-                                <Input
-                                    v-model="line.quantity"
-                                    type="number"
-                                    step="0.001"
-                                    min="0.001"
-                                    :max="
-                                        availableFor(line.product_id) ??
-                                        undefined
-                                    "
-                                    dir="ltr"
-                                    class="text-start"
-                                    :data-test="`line-qty-${index}`"
-                                />
-                                <InputError
-                                    :message="
-                                        form.errors[
-                                            `items.${index}.quantity` as keyof typeof form.errors
-                                        ]
-                                    "
-                                />
-                            </td>
-                            <td class="px-3 py-2 text-xs text-muted-foreground">
-                                {{ unitOf(line.product_id) || '—' }}
-                            </td>
-                            <td class="px-3 py-2">
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    :data-test="`remove-line-${index}`"
-                                    @click="removeLine(index)"
-                                >
-                                    <Trash2 class="size-4" />
-                                </Button>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+                                        {{ unitOf(line.product_id) || '—' }}
+                                    </td>
+                                    <td class="px-3 py-2">
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            :data-test="`remove-line-${index}`"
+                                            @click="removeLine(index)"
+                                        >
+                                            <Trash2 class="size-4" />
+                                        </Button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div
+                        v-if="overLines.length"
+                        class="border-t border-border px-5 py-3 text-sm font-semibold text-status-critical"
+                        data-test="over-available"
+                    >
+                        فيه سطور كميتها أكبر من المتاح — صلّحها قبل الحفظ.
+                    </div>
+
+                    <InputError
+                        class="px-5 py-2"
+                        :message="form.errors.items"
+                    />
+                </SectionCard>
+
+                <SectionCard title="ملاحظات">
+                    <textarea
+                        v-model="form.notes"
+                        rows="2"
+                        class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                        placeholder="أي تعليمات للمخزن"
+                        data-test="order-notes"
+                    ></textarea>
+                    <InputError :message="form.errors.notes" />
+                </SectionCard>
+
+                <div class="flex justify-end gap-2">
+                    <Button
+                        type="submit"
+                        :disabled="form.processing || !canSubmit"
+                        data-test="save-order"
+                    >
+                        <Spinner v-if="form.processing" class="size-4" />
+                        حفظ وحجز الكميات
+                    </Button>
+                </div>
             </div>
 
-            <div
-                v-if="overLines.length"
-                class="border-t border-border px-5 py-3 text-sm font-semibold text-status-critical"
-                data-test="over-available"
-            >
-                فيه سطور كميتها أكبر من المتاح — صلّحها قبل الحفظ.
-            </div>
-
-            <InputError class="px-5 py-2" :message="form.errors.items" />
-        </SectionCard>
-
-        <SectionCard title="ملاحظات">
-            <textarea
-                v-model="form.notes"
-                rows="2"
-                class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
-                placeholder="أي تعليمات للمخزن"
-                data-test="order-notes"
-            ></textarea>
-            <InputError :message="form.errors.notes" />
-        </SectionCard>
-
-        <div class="flex justify-end gap-2">
-            <Button
-                type="submit"
-                :disabled="form.processing || !canSubmit"
-                data-test="save-order"
-            >
-                <Spinner v-if="form.processing" class="size-4" />
-                حفظ وحجز الكميات
-            </Button>
+            <OrderImagesPanel
+                v-if="props.incoming"
+                :images="props.incoming.images"
+                title="صورة الطلب الوارد"
+                sticky
+                class="lg:col-span-1"
+            />
         </div>
     </form>
 </template>

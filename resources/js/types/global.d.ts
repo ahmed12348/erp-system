@@ -24,6 +24,8 @@ declare module '@inertiajs/core' {
             currentTeam: Team | null;
             teams: Team[];
             lowStockCount: number;
+            /** عدّاد الطلبات الواردة الجديدة — بادچ في القائمة الجانبية */
+            incomingOrdersNew: number;
             aiEnabled: boolean;
             /** تفضيل «فتح واتساب على» وحالة الـ Cloud API */
             whatsapp: { target: 'app' | 'web'; direct: boolean };

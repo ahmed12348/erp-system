@@ -28,6 +28,8 @@ class StorePreparationOrderRequest extends FormRequest
             'warehouse_id' => ['required', 'exists:warehouses,id'],
             'date' => ['required', 'date', 'before_or_equal:today'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            // الورقة الواردة اللي الطلب اتكتب منها — بتتقفل مع الحفظ
+            'incoming_order_id' => ['nullable', 'exists:incoming_orders,id'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'exists:products,id'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0'],

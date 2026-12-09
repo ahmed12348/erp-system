@@ -165,6 +165,12 @@ function hover(open: boolean) {
                                 class="size-4 shrink-0"
                             />
                             <span class="truncate">{{ item.title }}</span>
+                            <span
+                                v-if="item.badge"
+                                class="ms-auto rounded-full bg-sidebar-primary px-1.5 py-0.5 text-[0.65rem] leading-none font-medium text-sidebar-primary-foreground"
+                            >
+                                {{ item.badge }}
+                            </span>
                         </Link>
                     </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -215,6 +221,17 @@ function hover(open: boolean) {
                                         class="size-4 shrink-0"
                                     />
                                     <span>{{ item.title }}</span>
+                                    <!--
+                                        البادچ قبل شريطة «المفعّل» عشان
+                                        ما يركبوش على بعض على الحافة.
+                                    -->
+                                    <span
+                                        v-if="item.badge"
+                                        class="ms-auto me-1 rounded-full bg-sidebar-primary px-1.5 py-0.5 text-[0.65rem] leading-none font-medium text-sidebar-primary-foreground"
+                                        :data-test="`nav-badge-${item.href}`"
+                                    >
+                                        {{ item.badge }}
+                                    </span>
                                     <span
                                         v-if="isActive(item)"
                                         aria-hidden="true"

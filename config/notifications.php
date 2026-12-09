@@ -49,7 +49,26 @@ return [
             'roles' => ['admin'],
             'default' => ['database' => true, 'mail' => true],
         ],
-        'daily_digest' => [
+        'incoming_order' => [
+            'label' => 'طلب وارد جديد',
+            'description' => 'أول ما حد يرفع صورة طلب من تاجر — عشان اللي بيحضّر يشوفها وهي لسه طازة.',
+            /*
+             * **الأدوار هنا بتتظبّط من `.env`**، مش محفورة في الكود.
+             *
+             * مين بيحضّر الطلبات بيفرق من مكان لمكان: في محل المحاسب
+             * هو اللي بيكتبها، وفي مكان تاني فيه مندوب مخصّص لده.
+             * فبدل ما كل واحد يعدّل الملف، السطر ده بيتكتب في `.env`:
+             * ERP_INCOMING_ORDER_ROLES=admin,accountant,sales
+             *
+             * والمستخدم الواحد يقدر يقفله عن نفسه من شاشة التنبيهات
+             * زي أي نوع تاني — ده بيحدّد الأدوار، مش الأشخاص.
+             */
+            'roles' => array_values(array_filter(array_map(
+                'trim',
+                explode(',', (string) env('ERP_INCOMING_ORDER_ROLES', 'admin,accountant'))
+            ))),
+            'default' => ['database' => true, 'mail' => false],
+        ],        'daily_digest' => [
             'label' => 'ملخّص النواقص اليومي',
             'description' => 'كل يوم 9 الصبح — كل الأصناف تحت حد الطلب في رسالة واحدة.',
             'roles' => ['admin', 'accountant'],

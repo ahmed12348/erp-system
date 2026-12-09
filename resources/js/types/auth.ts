@@ -19,6 +19,7 @@ export type ErpAbilities = {
     quickAddProduct: boolean;
     manageUsers: boolean;
     managePreparationOrders: boolean;
+    manageIncomingOrders: boolean;
     writeStockDocuments: boolean;
     editConfirmedInvoice: boolean;
     cancelInvoice: boolean;

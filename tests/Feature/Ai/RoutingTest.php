@@ -73,7 +73,7 @@ class RoutingTest extends TestCase
             $this->assertEqualsCanonicalizing([
                 'low-stock-products', 'stock-lookup', 'slow-moving-products',
                 'fast-moving-products', 'forecast-needs',
-                'stock-documents', 'preparation-orders',
+                'stock-documents', 'preparation-orders', 'incoming-orders',
             ], $names);
         });
     }

@@ -5,6 +5,7 @@ namespace App\Ai\Agents;
 use App\Enums\ErpRole;
 use App\Mcp\Tools\FastMovingProducts;
 use App\Mcp\Tools\ForecastNeeds;
+use App\Mcp\Tools\IncomingOrders;
 use App\Mcp\Tools\LowStockProducts;
 use App\Mcp\Tools\PreparationOrders;
 use App\Mcp\Tools\SlowMovingProducts;
@@ -79,6 +80,7 @@ class InventoryAgent extends Agent
             ForecastNeeds::class,
             StockDocuments::class,
             PreparationOrders::class,
+            IncomingOrders::class,
         ];
     }
 

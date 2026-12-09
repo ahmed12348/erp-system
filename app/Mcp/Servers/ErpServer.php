@@ -8,6 +8,7 @@ use App\Mcp\Tools\CompanyOverview;
 use App\Mcp\Tools\ExpensesSummary;
 use App\Mcp\Tools\FastMovingProducts;
 use App\Mcp\Tools\ForecastNeeds;
+use App\Mcp\Tools\IncomingOrders;
 use App\Mcp\Tools\InvoiceLookup;
 use App\Mcp\Tools\LastLogin;
 use App\Mcp\Tools\LowStockProducts;
@@ -85,6 +86,7 @@ class ErpServer extends Server
         ForecastNeeds::class,
         StockDocuments::class,
         PreparationOrders::class,
+        IncomingOrders::class,
 
         // المبيعات
         SalesSummary::class,

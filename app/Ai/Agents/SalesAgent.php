@@ -4,6 +4,7 @@ namespace App\Ai\Agents;
 
 use App\Enums\ErpRole;
 use App\Mcp\Tools\BestCustomers;
+use App\Mcp\Tools\IncomingOrders;
 use App\Mcp\Tools\InvoiceLookup;
 use App\Mcp\Tools\PartyInfo;
 use App\Mcp\Tools\ProductPriceHistory;
@@ -73,12 +74,14 @@ class SalesAgent extends Agent
             'مين أحسن التجار وأسرعهم في السداد؟',
             'قارن لي أداء المندوبين',
             'هات بيانات تاجر ورقم تليفونه',
+            'فيه كام طلب وارد لسه ما اتعملش؟',
         ];
     }
 
     public function toolClasses(): array
     {
         return [
+            IncomingOrders::class,
             SalesSummary::class,
             SalesBreakdown::class,
             SalesDecline::class,
