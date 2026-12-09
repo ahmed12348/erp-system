@@ -12,6 +12,7 @@ use App\Models\Warehouse;
 use App\Notifications\Erp\InvoiceAmended;
 use App\Services\InvoiceAmendmentService;
 use App\Services\InvoiceService;
+use App\Services\PaymentService;
 use App\Services\PurchaseService;
 use App\Services\ReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -140,6 +141,46 @@ class InvoiceAmendmentTest extends TestCase
 
         $this->assertSame(0.0, round($this->customer->balance(), 2));
         $this->assertGreaterThan(0, $this->otherCustomer->balance());
+    }
+
+    /**
+     * الفاتورة اتحصّلت كاملة وبعدين نزلت: الفرق بيبقى **لصالح التاجر**.
+     *
+     * السند مابيتمسحش ولا بيتظبّط — دي فلوس دخلت الخزينة فعلاً. الرصيد
+     * محسوب (فواتير ناقص تحصيل)، فلما الإجمالي ينزل تحت اللي اتحصّل
+     * الرصيد بيقلب بالسالب، ودي علامة إن التاجر ليه فلوس عندنا.
+     */
+    public function test_an_edit_below_what_was_collected_leaves_the_trader_in_credit(): void
+    {
+        $invoice = $this->sale([$this->line($this->product, 10, 25)]);
+        $invoice->refresh();
+
+        $collected = round((float) $invoice->total, 2);
+
+        app(PaymentService::class)->recordReceipt($this->customer, [
+            'amount' => $collected,
+            'method' => 'cash',
+            'date' => Carbon::today()->toDateString(),
+            'invoice_id' => $invoice->id,
+        ], $this->admin);
+
+        $this->assertSame(0.0, round($this->customer->balance(), 2));
+
+        // الكمية نزلت للنص — الإجمالي بقى نص اللي اتحصّل
+        $this->edit($invoice, [$this->line($this->product, 5, 25)]);
+
+        $invoice->refresh();
+
+        // السند زي ما هو، لا اتمسح ولا اتقصّ
+        $this->assertSame(1, $invoice->payments()->count());
+        $this->assertSame($collected, round((float) $invoice->payments()->sum('amount'), 2));
+
+        // والفرق بقى رصيد دائن للتاجر
+        $this->assertSame(
+            round($collected - (float) $invoice->total, 2),
+            round(-$this->customer->balance(), 2),
+        );
+        $this->assertLessThan(0, $this->customer->balance());
     }
 
     public function test_the_invoice_number_survives_the_edit(): void
