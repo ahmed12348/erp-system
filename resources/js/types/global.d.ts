@@ -27,6 +27,8 @@ declare module '@inertiajs/core' {
             /** عدّاد الطلبات الواردة الجديدة — بادچ في القائمة الجانبية */
             incomingOrdersNew: number;
             aiEnabled: boolean;
+            /** «مسح فاتورة» و«مسح طلب» — مقفولين افتراضيًا */
+            aiScanEnabled: boolean;
             /** تفضيل «فتح واتساب على» وحالة الـ Cloud API */
             whatsapp: { target: 'app' | 'web'; direct: boolean };
             today: string;

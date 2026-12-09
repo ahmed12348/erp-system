@@ -49,7 +49,7 @@ defineOptions({
 
 const page = usePage();
 
-const aiEnabled = computed(() => page.props.aiEnabled === true);
+const scanEnabled = computed(() => page.props.aiScanEnabled === true);
 
 const filters = reactive({
     search: props.filters.search ?? '',
@@ -99,7 +99,7 @@ const SELECT_CLASS =
             :description="`${formatNumber(totals.count)} فاتورة في النتيجة الحالية`"
         >
             <template #actions>
-                <ScanInvoiceDialog v-if="aiEnabled" type="sale" />
+                <ScanInvoiceDialog v-if="scanEnabled" type="sale" />
                 <DownloadMenu
                     :href="`/exports/sales?${query}`"
                     label="تحميل القائمة"

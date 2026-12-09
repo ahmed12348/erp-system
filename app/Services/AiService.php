@@ -36,6 +36,9 @@ use Throwable;
  */
 class AiService
 {
+    /** مفتاح «قراءة الصور» في جدول الإعدادات */
+    public const SCAN_SETTING = 'ai_scan_enabled';
+
     /**
      * أقل وقت فاضل يستاهل إننا نجرّب نداء جديد.
      *
@@ -53,6 +56,24 @@ class AiService
     public function isEnabled(): bool
     {
         return (bool) config('ai.enabled') && $this->hasApiKey();
+    }
+
+    /**
+     * قراءة الصور شغّالة؟ — «مسح فاتورة» و«مسح طلب».
+     *
+     * مفتاح لوحده فوق `isEnabled()`: المحادثة بتفضل شغّالة والمسح
+     * بيتقفل. المسح بيكتب مسودة من قراءة صورة، والمحادثة بترد بأرقام
+     * محسوبة من الداتابيز — فالتاني مالوش علاقة بدقة الأول.
+     *
+     * والترتيب مهم: المساعد كله لو مقفول، المسح مقفول بالتبعية —
+     * مفيش قراءة صور من غير موديل أصلاً.
+     */
+    public function scanEnabled(): bool
+    {
+        return $this->isEnabled() && app(AppSettingService::class)->bool(
+            self::SCAN_SETTING,
+            (bool) config('ai.scan_enabled'),
+        );
     }
 
     public function provider(): string

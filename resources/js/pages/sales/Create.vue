@@ -106,8 +106,13 @@ defineOptions({
  */
 const page = usePage();
 
-/** زرار «مسح فاتورة» بيختفي لو المساعد مقفول */
-const aiEnabled = computed(() => page.props.aiEnabled === true);
+/**
+ * زرار المسح بيختفي لو قراءة الصور مقفولة.
+ *
+ * ليه مفتاح لوحده: «اسأل السيستم» بيفضل شغّال والمسح بيتقفل —
+ * الاتنين مش نفس القرار.
+ */
+const scanEnabled = computed(() => page.props.aiScanEnabled === true);
 
 const missing = computed(() => {
     const items: string[] = [];
@@ -401,7 +406,7 @@ const SELECT_CLASS =
             "
         >
             <!-- مسح فاتورة مالوش معنى في التعديل ولا جاي من طلب تحضير -->
-            <template v-if="aiEnabled && !prefill && !editing" #actions>
+            <template v-if="scanEnabled && !prefill && !editing" #actions>
                 <ScanInvoiceDialog type="sale" />
             </template>
         </PageHeader>

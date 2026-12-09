@@ -68,8 +68,13 @@ watchDebounced(() => filters.search, apply, { debounce: 350 });
 
 const page = usePage();
 
-/** زرار «مسح طلب» بيختفي لو المساعد مقفول */
-const aiEnabled = computed(() => page.props.aiEnabled === true);
+/**
+ * زرار المسح بيختفي لو قراءة الصور مقفولة.
+ *
+ * ليه مفتاح لوحده: «اسأل السيستم» بيفضل شغّال والمسح بيتقفل —
+ * الاتنين مش نفس القرار.
+ */
+const scanEnabled = computed(() => page.props.aiScanEnabled === true);
 
 /** المفتوح والمحضّر لسه حاجزين كميات — بنلوّنهم عشان يبانوا */
 const STATUS_TONE: Record<string, string> = {
@@ -94,7 +99,7 @@ const SELECT_CLASS =
             :description="`${formatNumber(orders.total)} طلب`"
         >
             <template #actions>
-                <ScanPreparationOrderDialog v-if="aiEnabled" />
+                <ScanPreparationOrderDialog v-if="scanEnabled" />
                 <Button as-child>
                     <Link href="/preparation-orders/create">
                         <Plus class="size-4" />

@@ -6,6 +6,7 @@ use App\Http\Controllers\Ai\ScanInvoiceController;
 use App\Http\Controllers\Ai\ScanPreparationOrderController;
 use App\Http\Controllers\Ai\WhatsAppWebhookController;
 use App\Http\Controllers\Erp\WhatsAppNumberController;
+use App\Http\Middleware\EnsureAiScanEnabled;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -29,9 +30,18 @@ Route::middleware(['auth', 'verified'])->prefix('ai')->name('ai.')->group(functi
     // تحميل جدول من رد وكيل — PDF أو إكسيل
     Route::post('export-table', ExportAgentTableController::class)->name('export-table');
 
-    // «مسح فاتورة» — بيقرا الصورة ويعمل مسودة
+    /*
+     * «مسح فاتورة» — بيقرا الصورة ويعمل مسودة.
+     *
+     * ورا `EnsureAiScanEnabled`: الميزة مقفولة افتراضيًا، وقفلها
+     * بيشيل المسار نفسه مش بيخفي الزرار بس. الزرار المخفي لسه ليه
+     * مسار شغّال، وده مش قفل.
+     *
+     * **والمسودات القديمة مالهاش علاقة**: مسارها في `routes/erp.php`
+     * وبتتفتح وتتأكّد عادي حتى والقراءة مقفولة.
+     */
     Route::post('scan-invoice', ScanInvoiceController::class)
-        ->middleware('throttle:ai-scan')
+        ->middleware(['throttle:ai-scan', EnsureAiScanEnabled::class])
         ->name('scan-invoice');
 
     /*
@@ -41,7 +51,7 @@ Route::middleware(['auth', 'verified'])->prefix('ai')->name('ai.')->group(functi
      * الطلب» بس، وساعتها بيتفحص المتاح زي أي طلب اتكتب بالإيد.
      */
     Route::post('scan-preparation-order', ScanPreparationOrderController::class)
-        ->middleware('throttle:ai-scan')
+        ->middleware(['throttle:ai-scan', EnsureAiScanEnabled::class])
         ->name('scan-preparation-order');
 });
 

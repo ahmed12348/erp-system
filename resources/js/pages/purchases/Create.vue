@@ -88,8 +88,13 @@ const { quickAddProduct } = useAbilities();
 
 const page = usePage();
 
-/** زرار «مسح فاتورة» بيختفي لو المساعد مقفول */
-const aiEnabled = computed(() => page.props.aiEnabled === true);
+/**
+ * زرار المسح بيختفي لو قراءة الصور مقفولة.
+ *
+ * ليه مفتاح لوحده: «اسأل السيستم» بيفضل شغّال والمسح بيتقفل —
+ * الاتنين مش نفس القرار.
+ */
+const scanEnabled = computed(() => page.props.aiScanEnabled === true);
 
 /*
  * على نظام فاضي الفورم ده مالوش معنى — مفيش مخازن ولا موردين نختار منهم.
@@ -361,7 +366,7 @@ const SELECT_CLASS =
                     : 'فاتورة استيراد بعملة المورد — مصاريف الشحن والجمارك بتتوزّع على الأصناف بالتناسب'
             "
         >
-            <template v-if="aiEnabled && !editing" #actions>
+            <template v-if="scanEnabled && !editing" #actions>
                 <ScanInvoiceDialog type="purchase" />
             </template>
         </PageHeader>

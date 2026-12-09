@@ -18,6 +18,7 @@ import {
     ScanBarcode,
     ShieldCheck,
     ShoppingCart,
+    Sparkles,
     Tags,
     Truck,
     Undo2,
@@ -209,6 +210,11 @@ const sections = computed<Section[]>(() =>
                         title: 'أسئلة ما اتجاوبتش',
                         href: '/settings/unanswered',
                         icon: MessageCircleQuestionMark,
+                    },
+                    {
+                        title: 'إعدادات المساعد',
+                        href: '/settings/ai',
+                        icon: Sparkles,
                     },
                 ),
                 {

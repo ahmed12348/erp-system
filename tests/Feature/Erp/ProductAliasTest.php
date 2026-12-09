@@ -41,6 +41,8 @@ class ProductAliasTest extends TestCase
         config()->set('prism.providers.gemini.api_key', 'test-key');
         config()->set('ai.enabled', true);
         config()->set('ai.provider', 'gemini');
+        // قراءة الصور مقفولة افتراضيًا — والملف ده كله بيختبرها
+        config()->set('ai.scan_enabled', true);
 
         Storage::fake('local');
 

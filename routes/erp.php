@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Erp\ActivityController;
+use App\Http\Controllers\Erp\AiSettingController;
 use App\Http\Controllers\Erp\AttachmentController;
 use App\Http\Controllers\Erp\CategoryController;
 use App\Http\Controllers\Erp\CompanyProfileController;
@@ -281,6 +282,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('whatsapp/phone', [WhatsAppShareController::class, 'storePhone'])
         ->name('whatsapp.phone');
 
+    /*
+     * إعدادات المساعد — المفتاح اللي بيفتح ويقفل قراءة الصور.
+     *
+     * للمدير لوحده: ده قرار على النظام كله، مش تفضيل شخصي.
+     */
+    Route::get('settings/ai', [AiSettingController::class, 'edit'])->name('ai-settings.edit');
+    Route::put('settings/ai', [AiSettingController::class, 'update'])->name('ai-settings.update');
     Route::get('settings/company', [CompanyProfileController::class, 'edit'])->name('company.edit');
     Route::post('settings/company', [CompanyProfileController::class, 'update'])->name('company.update');
 
