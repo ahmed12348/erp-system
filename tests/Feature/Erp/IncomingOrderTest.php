@@ -244,6 +244,23 @@ class IncomingOrderTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page->where('incoming', null));
     }
 
+    /**
+     * رقم الورقة اللي جاي كمصفوفة بيتعامل معاه كأنه مش موجود.
+     *
+     * `?incoming_order[]=1&incoming_order[]=2` بتوصل مصفوفة، و`find()`
+     * بمصفوفة بترجّع مجموعة مش سطر — فالفورم بيتفتح عادي من غير ورقة
+     * بدل ما يقع.
+     */
+    public function test_a_list_of_ids_in_the_query_string_is_ignored(): void
+    {
+        $order = $this->note();
+
+        $this->actingAs($this->admin)
+            ->get('/preparation-orders/create?incoming_order[]='.$order->id.'&incoming_order[]=99')
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('incoming', null));
+    }
+
     public function test_a_plain_preparation_order_still_works(): void
     {
         $product = $this->stockedProduct();

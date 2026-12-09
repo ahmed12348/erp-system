@@ -173,11 +173,16 @@ class PreparationOrderController extends Controller
      */
     private function resolveIncoming(mixed $id): ?IncomingOrder
     {
-        if (blank($id)) {
+        /*
+         * `is_scalar` مش دفاع زيادة: `?incoming_order[]=1&incoming_order[]=2`
+         * بتوصل كمصفوفة، و`find()` بمصفوفة بترجّع **مجموعة** مش سطر —
+         * وبعدها `linkPreparationOrder` بتاخد حاجة مش اللي متوقّعها.
+         */
+        if (! is_scalar($id) || blank($id)) {
             return null;
         }
 
-        return IncomingOrder::query()->pending()->find($id);
+        return IncomingOrder::query()->pending()->find((int) $id);
     }
 
     // ── المسودات الممسوحة من صورة ──────────────────────────────────

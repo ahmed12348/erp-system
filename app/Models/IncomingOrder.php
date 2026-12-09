@@ -98,13 +98,21 @@ class IncomingOrder extends Model
         return $this->belongsTo(Customer::class);
     }
 
-    /** اللي رفع الورقة @return BelongsTo<User, $this> */
+    /**
+     * اللي رفع الورقة
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    /** اللي ماسكها دلوقتي @return BelongsTo<User, $this> */
+    /**
+     * اللي ماسكها دلوقتي
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function claimer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'claimed_by');
@@ -126,7 +134,11 @@ class IncomingOrder extends Model
         return $this->morphMany(Attachment::class, 'attachable');
     }
 
-    /** اللي لسه ما اتعملش — جديد أو قيد التنفيذ */
+    /**
+     * اللي لسه ما اتعملش — جديد أو قيد التنفيذ
+     *
+     * @param  Builder<IncomingOrder>  $query
+     */
     public function scopePending(Builder $query): void
     {
         $query->whereIn('status', self::PENDING);
